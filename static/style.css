@@ -44,6 +44,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 36px 28px 130px; }
 .results a { color: inherit; font-weight: 700; }
 .scene { display: grid; grid-template-columns: 420px 1fr; gap: 28px; padding: 28px 0; border-top: 1px solid var(--line); }
 .scene .shot { position: sticky; top: 16px; align-self: start; }
+.picture { aspect-ratio: 16 / 9; } .tall .picture { aspect-ratio: 9 / 16; }
 .picture svg, .picture canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
 .tall .scene { grid-template-columns: 240px 1fr; }
 .scene .tools { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 8px; } .tools button { padding: 6px 10px; font-size: 14px; }

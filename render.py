@@ -1,4 +1,5 @@
 """Dựng video từ kịch bản: giọng đọc, hình, phụ đề."""
+import hashlib
 import json
 import os
 import re
@@ -47,27 +48,69 @@ def scene_audio(project, index, folder):
     return clip, timing
 
 
-def draw(project, timings, fmt, work, progress):
-    """Vẽ phần hình bằng HyperFrames, trả về file mp4 chưa có tiếng."""
-    page, out, (w, h) = work / fmt, work / f"{fmt}-hinh.mp4", FORMATS[fmt]
+def pieces(timings, seconds=90):
+    """Chia phim thành các đoạn liền cảnh, mỗi đoạn khoảng seconds giây. Trả về (cảnh đầu, cảnh sau cuối)."""
+    out, first, frames = [], 0, 0
+    for i, t in enumerate(timings):
+        frames += t["frames"]
+        if frames >= seconds * FPS or i == len(timings) - 1:
+            out.append((first, i + 1))
+            first, frames = i + 1, 0
+    if len(out) > 1 and sum(t["frames"] for t in timings[out[-1][0]:]) < seconds * FPS / 3:  # đuôi quá ngắn thì nhập vào đoạn trước
+        (a, _), (_, b) = out[-2:]
+        out[-2:] = [(a, b)]
+    return out
+
+
+def draw(project, timings, fmt, work, kept, progress):
+    """Vẽ phần hình, trả về file mp4 chưa có tiếng. Đoạn nào đã vẽ và không đổi thì lấy lại từ thư mục kept."""
+    kept.mkdir(exist_ok=True)
+    starts = np.cumsum([0] + [t["frames"] for t in timings])
+    stage = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((ROOT / "stage").iterdir()))).hexdigest()
+    base = {k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")}
+    files = []
+    for a, b in pieces(timings):
+        told = project["style"] == "nguoi_que"  # kiểu sơ đồ đổi màu theo thứ tự cảnh và nháy mắt theo giờ của cả phim
+        key = [stage, fmt, {**base, "scenes": base["scenes"][max(a - 1, 0):b]}, timings[max(a - 1, 0):b], a > 0, b == len(timings), None if told else [a, len(timings), int(starts[a])]]
+        path = kept / (f"{fmt}-" + hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:24] + ".mp4")
+        if not path.exists():
+            film = {"project": {**base, "art": art.used(project["scenes"])}, "timings": timings, "fmt": fmt, "from": int(starts[a]) / FPS}
+            frames = int(starts[b] - starts[a])
+            _film(film, frames, fmt, work, lambda x: progress((starts[a] + x * frames) / starts[-1])).replace(path)
+        files.append(path)
+        progress(starts[b] / starts[-1])
+    for old in kept.glob(f"{fmt}-*.mp4"):
+        if old not in files:
+            old.unlink()
+    if len(files) == 1:
+        return files[0]
+    (work / f"{fmt}.txt").write_text("".join(f"file '{f}'\n" for f in files))
+    out = work / f"{fmt}-hinh.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(work / f"{fmt}.txt"), "-c", "copy", str(out)], check=True)
+    return out
+
+
+def _film(film, frames, fmt, work, progress):
+    """Quay một đoạn bằng HyperFrames."""
+    page, out, (w, h) = work / fmt, work / f"{fmt}-doan.mp4", FORMATS[fmt]
+    shutil.rmtree(page, ignore_errors=True)
+    out.unlink(missing_ok=True)
     page.mkdir()
     for f in (ROOT / "stage").glob("*.js"):
         shutil.copy(f, page)
     shutil.copytree(ROOT / "fonts", page / "fonts")
     shutil.copy(ROOT / "node_modules/gsap/dist/gsap.min.js", page)
-    seconds = sum(t["frames"] for t in timings) / FPS
     html = (ROOT / "stage/index.html").read_text()
-    for k, v in {"W": w, "H": h, "SECONDS": seconds}.items():
+    for k, v in {"W": w, "H": h, "SECONDS": frames / FPS}.items():
         html = html.replace("{{" + k + "}}", str(v))
     (page / "index.html").write_text(html)
-    film = {"project": {**{k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")}, "art": art.used(project["scenes"])}, "timings": timings, "fmt": fmt}
     (page / "data.js").write_text("window.VIDEO = " + json.dumps(film) + ";")  # json chỉ có ASCII, nằm trong file .js riêng nên không thành thẻ HTML
     env = {k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ}
     env.update({k: "1" for k in ("HYPERFRAMES_NO_TELEMETRY", "HYPERFRAMES_NO_UPDATE_CHECK", "HYPERFRAMES_SKIP_SKILLS", "DO_NOT_TRACK")})
     env["HYPERFRAMES_HISTORY_ROOT"] = str(work / "lich-su")  # để bản lưu nội dung bị xoá cùng thư mục tạm
     log = deque(maxlen=60)
     # Nhóm tiến trình riêng để khi lỗi thì dừng được cả Chrome do node mở.
-    p = subprocess.Popen(["node", str(ROOT / "node_modules/hyperframes/bin/hyperframes.mjs"), "render", str(page), "-o", str(out), "-f", str(FPS), "--crf", "22" if project["style"] == "nguoi_que" else "17"],  # hạt nhiễu của kiểu người que rất tốn dung lượng
+    p = subprocess.Popen(["node", str(ROOT / "node_modules/hyperframes/bin/hyperframes.mjs"), "render", str(page), "-o", str(out), "-f", str(FPS), "--crf", "22" if film["project"]["style"] == "nguoi_que" else "17"],  # hạt nhiễu của kiểu người que rất tốn dung lượng
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env, cwd=page, start_new_session=True)
     try:
         for line in p.stdout:
@@ -122,9 +165,10 @@ def build(project, folder, formats, progress):
         for i in range(len(scenes)):
             progress(i / len(scenes) * VOICE, "Đang tạo giọng đọc")
             clip, timing = scene_audio(project, i, folder)
-            clips.append(clip); timings.append(timing)
+            clips.append(clip.astype(np.float32)); timings.append(timing)
         voice.release()
         speech, tracks = np.concatenate(clips), {}
+        del clips
         for f in formats:
             told = project["style"] == "nguoi_que"
             tracks[f] = work / f"tieng-{f if told else 'chung'}.wav"
@@ -133,7 +177,7 @@ def build(project, folder, formats, progress):
         levels = {t: loudness(t) for t in set(tracks.values())}
         part = (0.97 - VOICE) / len(formats)
         for n, f in enumerate(formats):
-            picture = draw(project, timings, f, work, lambda x: progress(VOICE + part * (n + x), "Đang vẽ hình"))
+            picture = draw(project, timings, f, work, folder / "hinh", lambda x: progress(VOICE + part * (n + x), "Đang vẽ hình"))
             tmp = work / f"{f}-xong.mp4"
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(picture), "-i", str(tracks[f]), "-map", "0:v:0", "-map", "1:a:0",
                             "-c:v", "copy", "-af", levels[tracks[f]], "-ar", "48000", "-c:a", "aac", "-b:a", "192k",

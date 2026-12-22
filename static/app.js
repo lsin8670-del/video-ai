@@ -7,7 +7,7 @@ const LIGHTS = { ngay: "Ban ngày", chieu: "Chiều tà", dem: "Ban đêm" };
 const WEATHERS = { tanh: "Trời tạnh", mua: "Mưa", giong: "Mưa giông" };
 const LOOKS = { nam: "Nam", nu: "Nữ", be_trai: "Bé trai", be_gai: "Bé gái", ong: "Ông già", ba: "Bà già", ma: "Hồn ma" };
 const SHIRTS = { xanh: "Xanh dương", do: "Đỏ", la: "Xanh lá", vang: "Vàng", tim: "Tím", ngoc: "Xanh ngọc", trang: "Trắng", den: "Đen" };
-const ACTIONS = { vao: "Đi vào", ra: "Đi ra", dung: "Đứng, đi tới chỗ", di_bo: "Đi bộ", chi: "Chỉ tay", vay: "Vẫy tay", ngoi: "Ngồi", nghi: "Suy nghĩ", om_dau: "Ôm đầu", nhay: "Nhảy mừng", giat_minh: "Giật mình", nga: "Ngã xuống", nam: "Nằm trên giường" };
+const ACTIONS = { vao: "Đi vào", ra: "Đi ra", dung: "Đứng", di_bo: "Đi bộ", chi: "Chỉ tay", vay: "Vẫy tay", ngoi: "Ngồi", nghi: "Suy nghĩ", om_dau: "Ôm đầu", nhay: "Nhảy mừng", giat_minh: "Giật mình", nga: "Ngã xuống", nam: "Nằm trên giường" };
 const FACES = { thuong: "Thường", vui: "Vui", lo: "Lo", buon: "Buồn", gian: "Giận", bat_ngo: "Bất ngờ" };
 const SPOTS = { 1: "Mép trái", 2: "Trái", 3: "Giữa", 4: "Phải", 5: "Mép phải" };
 const LANGS = { vi: "Tiếng Việt", en: "Tiếng Anh" };
@@ -15,7 +15,7 @@ const PLATFORMS = { youtube: "YouTube", tiktok: "TikTok", shorts: "YouTube Short
 const SHAPES = { ngang: "Ngang 16:9", doc: "Dọc 9:16", "ngang,doc": "Cả ngang và dọc" };
 const TONES = { gan_gui: "Gần gũi", tin_tuc: "Tin tức", ke_chuyen: "Kể chuyện" };
 const USUAL = { youtube: ["ngang", "vua"], tiktok: ["doc", "ngan"], shorts: ["doc", "ngan"], ca_hai: ["ngang,doc", "vua"] };
-const LENGTHS = { ngan: "Ngắn, dưới 1 phút", vua: "Vừa, 1-2 phút", dai: "Dài, 3-4 phút" };
+const LENGTHS = { ngan: "Ngắn, dưới 1 phút", vua: "Vừa, 1-2 phút", dai: "Dài, 3-4 phút", p10: "Khoảng 10 phút", p20: "Khoảng 20 phút" };
 const THEMES = { vang: "Vàng", xanh: "Xanh dương", la: "Xanh lá", cam: "Cam" };
 const FORMATS = { ngang: "Ngang 16:9", doc: "Dọc 9:16" };
 const main = document.getElementById("main");
@@ -122,7 +122,7 @@ async function home() {
   const lang = select(LANGS, "vi"), length = select(LENGTHS, "vua"), theme = select(THEMES, "vang"), reader = speaker(localStorage.voice || "Mai Anh", v => localStorage.voice = v);
   const platform = select(PLATFORMS, "youtube", () => {
     [shape.value, length.value] = USUAL[platform.value];
-    length.querySelector("[value=dai]").disabled = platform.value === "shorts";
+    for (const long of ["dai", "p10", "p20"]) length.querySelector(`[value=${long}]`).disabled = platform.value === "shorts";
   }), shape = select(SHAPES, "ngang"), tone = select(TONES, "gan_gui"), host = select(HOSTS, localStorage.host || "nu", () => localStorage.host = host.value);
   lang.addEventListener("change", () => reader.node.hidden = lang.value !== "vi");
   const color = field("Màu", theme), guide = field("Nhân vật dẫn chuyện", host);
@@ -248,6 +248,9 @@ function acting(scene) {
     } }, "Thêm hành động")) : null];
 }
 
+const nearby = new IntersectionObserver(all => all.forEach(({ target, isIntersecting }) => { if (target.near !== isIntersecting) { target.near = isIntersecting; target.paint(); } }), { rootMargin: "900px" });
+const minutes = () => { const n = project.scenes.reduce((sum, s) => sum + s.lines.join(" ").split(" ").length / 3.9 + 1.6, 0) / 60; return n < 1.5 ? "khoảng 1 phút" : `khoảng ${Math.round(n)} phút`; };
+
 function sceneRow(scene, i) {
   const story = project.style === "nguoi_que";
   const move = d => () => { const s = project.scenes; [s[i], s[i + d]] = [s[i + d], s[i]]; changed(true); };
@@ -258,7 +261,9 @@ function sceneRow(scene, i) {
   let shown, timing;
   const picture = el("div", { className: "picture", role: "img" });
   const note = el("p", { className: "hint", style: "margin:0" }, "Ở khổ ngang, kiểu hình này dùng hết chiều rộng nên không có nhân vật và hình của cảnh.");
+  // Video dài có hơn trăm cảnh, chỉ vẽ cảnh đang ở gần màn hình.
   const paint = () => {
+    if (!picture.near) { picture.replaceChildren(); return; }
     shown = Stage.scene(project, i, view, timing);
     picture.replaceChildren(shown.svg);
     picture.setAttribute("aria-label", `Hình cảnh ${i + 1}: ${scene.heading}`);
@@ -271,7 +276,7 @@ function sceneRow(scene, i) {
     return `/api/projects/${project.id}/scenes/${i}.wav?v=${Date.now()}`;
   }, t => shown.draw(t), () => { timing = undefined; paint(); });
   const found = project.warnings[i] || [];
-  paint();
+  picture.paint = paint; nearby.observe(picture);
   const row = el("section", { className: "scene" },
     el("div", { className: "shot" }, picture,
       el("div", { className: "tools" }, play,
@@ -371,6 +376,7 @@ function dock() {
 }
 
 function draw() {
+  nearby.disconnect();
   const y = scrollY, ready = project.scenes.length && !running();
   main.className = view === "doc" ? "tall" : "";
   main.replaceChildren(...[
@@ -378,7 +384,7 @@ function draw() {
     status(), results(),
     ready && project.lang === "vi" ? el("div", { style: "margin-top:18px;max-width:560px" }, speaker(project.voice, v => { project.voice = v; changed(); }).node) : null,
     ready && project.style === "nguoi_que" ? castTable() : null,
-    ready ? el("div", { className: "row", style: "margin:22px 0 18px" }, el("h2", { className: "grow" }, `Kịch bản, ${project.scenes.length} cảnh`),
+    ready ? el("div", { className: "row", style: "margin:22px 0 18px" }, el("h2", { className: "grow" }, `Kịch bản, ${project.scenes.length} cảnh, ${minutes()}`),
       project.style === "nguoi_que" ? null : el("label", { style: "width:150px" }, "Nhân vật", select(HOSTS, project.host, e => { project.host = e.target.value; changed(true); })),
       project.style === "nguoi_que" ? null : el("label", { style: "width:150px" }, "Màu", select(THEMES, project.theme, e => { project.theme = e.target.value; changed(); })),
       el("label", { style: "width:190px" }, "Xem hình theo khổ", select(FORMATS, view, e => { view = e.target.value; draw(); }))) : null,

@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 sys.path[:0] = [str(Path(__file__).parent.parent), str(Path(__file__).parent)]
-import art, sound, writer
+import art, render, sound, writer
 import test_stage
 from writer import ACTIONS, FACES, LIGHTS, LOOKS, PLACES, SHIRTS, WEATHERS, clean
 
@@ -63,6 +63,26 @@ class Script(unittest.TestCase):
         self.assertEqual(ask.call_args.args[3], writer.STORY)
         for name in [*PLACES, *ACTIONS, *LOOKS, *WEATHERS]:
             self.assertIn(name, ask.call_args.args[0])
+
+
+class Long(unittest.TestCase):
+    PLAN = {"title": "T", "cast": CAST[:1], "say": [{"word": "x", "spoken": "y"}], "parts": [{"name": "A", "plot": "việc một"}, {"name": "B", "plot": "việc hai"}]}
+    PART = {"scenes": [{"place": "pho", "lines": ["câu của phần"], "beats": [beat("nam")]}], "say": []}
+
+    def test_parts_are_written_in_order_and_joined(self):
+        seen = []
+        with patch.object(writer, "_claude", side_effect=[self.PLAN, writer.WriterError("rớt mạng"), self.PART, self.PART]) as ask:
+            s = writer.write("nội dung", {}, length="p20", style="nguoi_que", progress=lambda x, m: seen.append(m))
+        self.assertEqual((s["title"], len(s["scenes"]), s["scenes"][1]["beats"][0]["who"], s["say"][0]["word"]), ("T", 2, "nam", "x"))
+        self.assertEqual(seen, ["AI đang lập dàn ý", "AI đang viết phần 1/2", "AI đang viết phần 2/2"])
+        self.assertIn("câu của phần", ask.call_args.args[1])
+        self.assertIn("phần cuối", ask.call_args.args[0])
+
+    def test_film_is_cut_between_scenes(self):
+        cut = lambda *seconds: render.pieces([{"frames": s * 30} for s in seconds])
+        self.assertEqual(cut(10), [(0, 1)])
+        self.assertEqual(cut(50, 50, 50, 50, 10), [(0, 2), (2, 5)])
+        self.assertEqual(cut(100, 60), [(0, 1), (1, 2)])
 
 
 class Sound(unittest.TestCase):

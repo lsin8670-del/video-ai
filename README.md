@@ -35,7 +35,7 @@ Cần `ffmpeg`, Node 22 trở lên và Google Chrome. Giọng Việt (VieNeu-TTS
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
 - `art.py`: tìm hình minh hoạ theo emoji, thêm vài hình tự vẽ.
-- `render.py`: quay `stage/` thành video bằng HyperFrames, ghép tiếng.
+- `render.py`: quay `stage/` thành từng đoạn bằng HyperFrames, ghép đoạn và tiếng. Đoạn không đổi được dùng lại ở lần làm sau.
 - `app.py`, `static/`: máy chủ và giao diện.
 - `data/<mã>/`: kịch bản và video của từng lần làm.
 

@@ -70,7 +70,7 @@ def track(project, timings, fmt, length):
     slim = [{k: t[k] for k in ("starts", "ends", "frames")} for t in timings]
     r = subprocess.run(["node", "-e", code, str(ROOT / "stage/story.js")], input=json.dumps([{"cast": project["cast"], "scenes": project["scenes"]}, slim, fmt]),
                        capture_output=True, text=True, check=True)
-    out = np.zeros(length)
+    out = np.zeros(length, np.float32)  # video 20 phút dài gần 60 triệu mẫu
     for n, s in enumerate(json.loads(r.stdout)):
         a = bed(s["kind"], s["len"]) if "len" in s else one(s["kind"], n % 5 if s["kind"] == "buoc" else 0)
         i = int(s["at"] * SR)

@@ -125,7 +125,7 @@ class NewProject(BaseModel):
     tone: Literal["gan_gui", "tin_tuc", "ke_chuyen"] = "gan_gui"
     content: str = Field(min_length=20, max_length=60000)
     lang: str = Field("vi", pattern="^(vi|en)$")
-    length: str = Field("vua", pattern="^(ngan|vua|dai)$")
+    length: str = Field("vua", pattern="^(ngan|vua|dai|p10|p20)$")
     theme: str = Field("vang", pattern="^(vang|xanh|la|cam)$")
 
 
@@ -157,7 +157,8 @@ class Settings(BaseModel):
 def compose(pid):
     def work(job):
         p = load(pid)
-        script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"])
+        script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"],
+                              lambda x, m: job.update(progress=round(x, 3), message=m))
         p.update(script)
         save(p)
     start(pid, "write", "AI đang viết kịch bản", work)
@@ -175,7 +176,7 @@ def projects():
 def create(body: NewProject):
     if len(body.content.strip()) < 20:
         raise HTTPException(422, "Nội dung quá ngắn.")
-    if body.platform == "shorts" and body.length == "dai":
+    if body.platform == "shorts" and body.length not in ("ngan", "vua"):
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "lang": body.lang, "length": body.length,
          "theme": body.theme, "voice": body.voice, "platform": body.platform, "host": body.host, "style": body.style, "cast": [],

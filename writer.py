@@ -26,6 +26,8 @@ MOODS = {
     "nghi": "câu hỏi, cân nhắc", "bat_ngo": "con số hoặc sự thật bất ngờ", "khong": "ẩn nhân vật ở khổ ngang để hình rộng hơn",
 }
 LENGTHS = {"ngan": (4, 6, "30-50 giây, 70-120 từ"), "vua": (7, 9, "80-110 giây, 190-270 từ"), "dai": (11, 15, "3-4 phút, 450-600 từ")}
+LONG = {"p10": 5, "p20": 10}  # số phần, mỗi phần viết riêng dài khoảng 2 phút
+PART = (10, 14, "khoảng 2 phút, 380-420 từ")
 
 PLATFORMS = {
     "youtube": "YouTube, người xem chủ động tìm hiểu nên được giải thích đủ ý, có mạch dẫn dắt",
@@ -103,7 +105,7 @@ def named(options):
 
 
 def system_prompt(lang, length, platform, tone, style="so_do"):
-    lo, hi, words = LENGTHS[length]
+    lo, hi, words = PART if length in LONG else LENGTHS[length]
     kinds = "\n".join(f"- {k}: {v}" for k, v in KINDS.items())
     moods = ", ".join(f"{k} ({v})" for k, v in MOODS.items())
     own = ", ".join(f"{k} ({name})" for k, (name, _) in art.OWN.items())
@@ -274,11 +276,14 @@ def clean_beats(beats, names, lines, place):
     return out
 
 
+MAX_SCENES = 250
+
+
 def clean(script, style="so_do"):
     """Chuẩn hoá kịch bản từ AI hoặc từ giao diện, để phần dựng hình luôn nhận dữ liệu hợp lệ."""
     cast = clean_cast(script.get("cast")) if style == "nguoi_que" else []
     scenes = []
-    for s in (script.get("scenes") or [])[:30]:
+    for s in (script.get("scenes") or [])[:MAX_SCENES]:
         lines = [t for t in (text(x, 400) for x in s.get("lines") or []) if t][:8]
         if not lines:
             continue
@@ -319,10 +324,63 @@ def unsupported_numbers(scene, content):
     return sorted({m for m, v in shown if not (v == int(v) and v <= 10) and not ok(v)})
 
 
-def write(content, cfg, lang="vi", length="vua", platform="youtube", tone="gan_gui", style="so_do"):
-    system, user = system_prompt(lang, length, platform, tone, style), f"<noi_dung>\n{content}\n</noi_dung>"
-    schema = STORY if style == "nguoi_que" else SCHEMA
-    raw = _endpoint(system, user, cfg, schema) if cfg.get("endpoint") else _claude(system, user, cfg.get("model") or "opus", schema)
+def ask(system, user, cfg, schema):
+    return _endpoint(system, user, cfg, schema) if cfg.get("endpoint") else _claude(system, user, cfg.get("model") or "opus", schema)
+
+
+def outline_schema(style):
+    base = STORY if style == "nguoi_que" else SCHEMA
+    keep = [k for k in base["required"] if k != "scenes"]
+    part = {"type": "object", "additionalProperties": False, "required": ["name", "plot"], "properties": {"name": {"type": "string"}, "plot": {"type": "string"}}}
+    return {"type": "object", "additionalProperties": False, "required": [*keep, "parts"],
+            "properties": {**{k: base["properties"][k] for k in keep}, "parts": {"type": "array", "items": part}}}
+
+
+def write_long(content, cfg, lang, length, platform, tone, style, progress):
+    """Video dài: lập dàn ý trước, rồi viết lần lượt từng phần, phần sau được đọc các phần trước."""
+    system, source, count = system_prompt(lang, length, platform, tone, style), f"<noi_dung>\n{content}\n</noi_dung>", LONG[length]
+    progress(0, "AI đang lập dàn ý")
+    plan = ask(system + f"""
+
+VIỆC LẦN NÀY: chưa viết cảnh. Lập dàn ý cho một video dài khoảng {count * 2} phút gồm {count} phần, mỗi phần khoảng 2 phút.
+- parts: mỗi phần có name và plot. plot là 5-8 câu nêu cụ thể việc xảy ra, chi tiết và lời thoại đáng giữ của nội dung, tình huống lúc mở và lúc kết phần. Các phần nối tiếp nhau, không lặp lại, dùng hết chi tiết quan trọng.
+- Phần 1 mở bằng tình huống đáng tò mò. Mỗi phần kết ở chỗ khiến người xem muốn xem tiếp. Phần cuối cho kết cục.
+- Nội dung không đủ chất liệu cho {count} phần thì làm ít phần hơn, không kéo dài và không bịa thêm số liệu, sự kiện.""", source, cfg, outline_schema(style))
+    parts = [p for p in plan.get("parts") or [] if text(p.get("plot"), 10)][:count]
+    if not parts:
+        raise WriterError("AI không lập được dàn ý. Hãy thử lại.")
+    scenes, say, sketch = [], list(plan.get("say") or []), "\n".join(f"{n}. {p.get('name')}: {p['plot']}" for n, p in enumerate(parts, 1))
+    cast = json.dumps(plan.get("cast") or [], ensure_ascii=False)
+    for n in range(1, len(parts) + 1):
+        progress(n / (len(parts) + 1), f"AI đang viết phần {n}/{len(parts)}")
+        told = "\n".join(line for s in scenes for line in s.get("lines") or [])
+        start = "Mở video ngay bằng tình huống đáng tò mò." if n == 1 else "Đây không phải đầu video: nối thẳng vào việc đang diễn ra, không giới thiệu lại, không tóm tắt phần trước."
+        end = "Đây là phần cuối: cho thấy kết cục và khép lại." if n == len(parts) else "Chưa phải kết thúc video: dừng ở tình huống kết của phần này, không tổng kết, không chào."
+        order = f"""
+
+VIỆC LẦN NÀY: video dài được viết thành {len(parts)} phần. Chỉ viết phần {n} theo <dan_y>, không viết việc của phần khác. {start} {end}
+Không lặp lại câu đã có trong <da_viet>. {"cast phải đúng là " + cast + "." if style == "nguoi_que" else ""}
+title, description, caption để chuỗi rỗng, tags để mảng rỗng."""
+        user = f"{source}\n<dan_y>\n{sketch}\n</dan_y>\n<da_viet>\n{told}\n</da_viet>"
+        for left in (1, 0):
+            try:
+                raw = ask(system + order, user, cfg, STORY if style == "nguoi_que" else SCHEMA)
+                if clean({**raw, "cast": plan.get("cast")}, style)["scenes"]:
+                    break
+                raise WriterError(f"AI không viết được phần {n}. Hãy thử lại.")
+            except WriterError:
+                if not left:
+                    raise
+        scenes += raw["scenes"]
+        say += raw.get("say") or []
+    return {**plan, "say": list({x.get("word"): x for x in reversed(say)}.values())[::-1], "scenes": scenes}
+
+
+def write(content, cfg, lang="vi", length="vua", platform="youtube", tone="gan_gui", style="so_do", progress=lambda x, m: None):
+    if length in LONG:
+        raw = write_long(content, cfg, lang, length, platform, tone, style, progress)
+    else:
+        raw = ask(system_prompt(lang, length, platform, tone, style), f"<noi_dung>\n{content}\n</noi_dung>", cfg, STORY if style == "nguoi_que" else SCHEMA)
     script = clean(raw, style)
     if not script["scenes"]:
         raise WriterError("AI không tạo được cảnh nào. Hãy đưa nội dung dài hơn.")

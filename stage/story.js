@@ -382,8 +382,8 @@
 
   function director(project, index, fmt, tm) {
     const s = project.scenes[index], view = VIEWS[fmt], len = tm.frames ? tm.frames / 30 : STILL + 1; V = view; const plan = cue(project, s, tm, len);
-    return { len, draw(ctx, t, T = t) {
-      c = ctx; V = view; lang = project.lang; now = t; rain = { mua: 1, giong: 2 }[s.weather] || 0; boil = Math.floor(T * 8); seed = 0; lights = []; const { W, H } = V;
+    return { len, draw(ctx, t) {
+      c = ctx; V = view; lang = project.lang; now = t; rain = { mua: 1, giong: 2 }[s.weather] || 0; boil = Math.floor(t * 8); seed = 0; lights = []; const { W, H } = V;
       const z = tm.still ? 1 : 1 + .03 * t / len, light = SKY[s.light] ? s.light : "ngay";
       c.save(); c.translate(W / 2, V.feet * .75); c.scale(z, z); c.translate(-W / 2, -V.feet * .75);
       (PLACES[s.place] || PLACES.trong)({ t, cam: plan.cam(t), light, alarm: plan.alarm });
@@ -430,7 +430,7 @@
       const parts = timings.map((tm, i) => { const d = director(project, i, fmt, tm), start = at; at += d.len; return { d, start }; });
       return { svg, duration: at, draw(T) {
         let i = parts.length - 1; while (i && T < parts[i].start) i--;
-        const { d, start } = parts[i], t = T - start; d.draw(x, t, T);
+        const { d, start } = parts[i], t = T - start; d.draw(x, t);
         const dark = Math.max(i ? 1 - ease(t, 0, .25) : 0, i < parts.length - 1 ? ease(t, d.len - .25, .25) : 0); if (dark) { x.fillStyle = `rgba(0,0,0,${dark})`; x.fillRect(0, 0, W, H); }
       } };
     },
