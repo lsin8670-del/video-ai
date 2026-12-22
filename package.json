@@ -1,0 +1,9 @@
+{
+  "name": "video-ai",
+  "private": true,
+  "dependencies": {
+    "@iconify-json/fluent-emoji-flat": "^1.2.3",
+    "gsap": "^3.15.1",
+    "hyperframes": "0.9.102"
+  }
+}
