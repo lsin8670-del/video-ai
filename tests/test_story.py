@@ -25,7 +25,7 @@ def every():
     people, does, moods, item = list(LOOKS), list(ACTIONS), list(FACES), {"label": "Một nhãn rất dài để thử xem chữ có tràn không", "value": 12500.5, "suffix": "triệu đồng", "icon": "💰", "line": 1}
     return story([{"place": p, "light": list(LIGHTS)[i % 3], "weather": list(WEATHERS)[i // 3 % 3], "heading": "Tiêu đề khá dài của khung chữ này" if i % 2 else "", "items": [item] * (i % 5),
                    "source": "một nguồn dài", "lines": ["Câu đầu tiên của cảnh này khá là dài để phụ đề phải xuống dòng.", "Câu hai."],
-                   "beats": [beat(people[(i + k) % 7], does[(i + k * 5 + line) % 12], 1 + k * 2, line, mood=moods[(i + k) % 6], talk=k == 0, icon="☕" if k else "") for line in (1, 2) for k in range(3)]}
+                   "beats": [beat(people[(i + k) % 7], "nam" if p in writer.BEDROOM and k == 2 else does[(i + k * 5 + line) % len(does)], 1 + k * 2, line, mood=moods[(i + k) % 6], talk=k == 0, icon="☕" if k else "") for line in (1, 2) for k in range(3)]}
                   for i, p in enumerate(PLACES)])
 
 
@@ -47,6 +47,10 @@ class Script(unittest.TestCase):
         scene = s["scenes"][0]
         self.assertEqual((scene["place"], scene["light"], scene["weather"]), ("trong", "ngay", "tanh"))
         self.assertEqual([(b["who"], b["do"], b["pos"], b["line"]) for b in scene["beats"]], [("Nam", "dung", 5, 1), ("Lan", "dung", 4, 2)])
+
+    def test_a_bed_is_needed_to_lie_on(self):
+        s = story([{"place": p, "lines": ["a"], "beats": [beat("nam", "nam")]} for p in ("benh_vien", "pho")])
+        self.assertEqual([x["beats"][0]["do"] for x in s["scenes"]], ["nam", "nga"])
 
     def test_nobody_enters_twice(self):
         s = story([{"place": "pho", "lines": ["a"], "beats": [beat("nam", "vao"), beat("nam", "vao", 2), beat("nam", "ra"), beat("nam", "vao")]}])

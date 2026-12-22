@@ -45,14 +45,14 @@ PLACES = {
     "pho": "đường phố", "lang_que": "làng quê, đồng ruộng", "cho": "chợ", "nha": "phòng khách", "phong_ngu": "phòng ngủ", "lop_hoc": "lớp học hoặc phòng họp có bảng và người ngồi nghe",
     "van_phong": "văn phòng", "phong_may": "phòng máy chủ, tự nháy đèn đỏ khi có người lo hoặc giật mình", "quan_ca_phe": "quán cà phê", "benh_vien": "phòng bệnh viện", "nha_may": "nhà máy", "biet_thu": "trước một ngôi nhà cũ, biệt thự bỏ hoang", "trong": "nền giấy trống, khi không nơi nào hợp",
 }
-OUTDOOR = ("pho", "lang_que", "cho")
+OUTDOOR, BEDROOM = ("pho", "lang_que", "cho"), ("phong_ngu", "benh_vien")
 LIGHTS = {"ngay": "ban ngày", "chieu": "chiều tà", "dem": "ban đêm"}
 WEATHERS = {"tanh": "trời tạnh", "mua": "mưa", "giong": "mưa giông có sấm chớp"}
 LOOKS = {"nam": "nam", "nu": "nữ", "be_trai": "bé trai", "be_gai": "bé gái", "ong": "ông già", "ba": "bà già", "ma": "hồn ma tóc dài áo dài trắng, lơ lửng. vao là hiện ra dần, ra là tan biến"}
 SHIRTS = {"xanh": "xanh dương", "do": "đỏ", "la": "xanh lá", "vang": "vàng", "tim": "tím", "ngoc": "xanh ngọc", "trang": "trắng", "den": "đen"}
 ACTIONS = {
     "vao": "đi từ ngoài khung hình vào chỗ pos", "ra": "đi ra khỏi khung hình", "dung": "đứng ở pos, đang ở chỗ khác thì đi tới", "di_bo": "đi bộ liên tục, cảnh trôi theo, chỉ dùng ở pho, lang_que, cho",
-    "chi": "chỉ vào khung chữ, không có khung thì chỉ người bên cạnh", "vay": "vẫy tay", "ngoi": "ngồi xuống ghế", "nghi": "chống cằm nghĩ", "om_dau": "ôm đầu", "nhay": "nhảy mừng", "giat_minh": "giật mình", "nga": "ngã xuống nằm bất động",
+    "chi": "chỉ vào khung chữ, không có khung thì chỉ người bên cạnh", "vay": "vẫy tay", "ngoi": "ngồi xuống ghế", "nghi": "chống cằm nghĩ", "om_dau": "ôm đầu", "nhay": "nhảy mừng", "giat_minh": "giật mình", "nga": "ngã xuống sàn, nằm bất động", "nam": "nằm trên giường, chỉ dùng ở phong_ngu, benh_vien",
 }
 FACES = {"thuong": "bình thường", "vui": "vui", "lo": "lo", "buon": "buồn", "gian": "giận", "bat_ngo": "bất ngờ"}
 BEAT = {"type": "object", "additionalProperties": False, "required": ["who", "line", "do", "pos", "mood", "talk", "icon"],
@@ -259,6 +259,8 @@ def clean_beats(beats, names, lines, place):
         do, who = b.get("do") if b.get("do") in ACTIONS else "dung", b["who"]
         if do == "di_bo" and place not in OUTDOOR:
             do = "dung"
+        if do == "nam" and place not in BEDROOM:
+            do = "nga"
         if do == "vao" and who in here:
             do = "dung"
         if do == "ra":

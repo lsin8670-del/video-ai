@@ -306,8 +306,10 @@
 
   /* ---------- dàn cảnh ---------- */
   let lang = "vi";
+  // Giữa giường và mặt giường, khớp với hình trong PLACES.
+  const BEDS = { phong_ngu: () => [V.W * .97 - Math.min(V.W * .5, 720) / 2, V.floor - 168], benh_vien: () => [V.W * .95 - Math.min(V.W * .46, 620) / 2, V.floor - 160] };
   function cue(project, s, tm, len) {
-    const xs = SLOTS.map(p => p * V.W), at = n => tm.starts[Math.min(n, tm.starts.length) - 1], end = n => tm.ends[Math.min(n, tm.ends.length) - 1], out = OUTDOOR.includes(s.place);
+    const xs = SLOTS.map(p => p * V.W), at = n => tm.starts[Math.min(n, tm.starts.length) - 1], end = n => tm.ends[Math.min(n, tm.ends.length) - 1], out = OUTDOOR.includes(s.place), bed = BEDS[s.place]?.();
     const strolls = [], people = [];
     project.cast.forEach((who, id) => {
       const mine = s.beats.filter(b => b.who === who.name); if (!mine.length) return;
@@ -315,7 +317,7 @@
       const where = (k, t) => { const d = Math.sign(k.to - k.from), gone = clamp(t - k.start, 0, k.go); return { x: k.from + d * gone * k.speed, d, moving: k.go ? ease(t, k.start, .2) * (1 - ease(t, k.start + k.go - .2, .2)) : 0 }; };
       mine.forEach((b, n) => {
         const same = mine.slice(0, n).filter(q => q.line === b.line).length, start = tm.still ? 0 : (b.line === 1 ? .1 : at(b.line) - .1) + same * 1.1, last = keys[n - 1], side = x => x < V.W / 2 ? -170 : V.W + 170;
-        const from = last ? where(last, start).x : b.do === "vao" && !ghost ? side(xs[b.pos - 1]) : xs[b.pos - 1], to = b.do === "ra" ? ghost ? from : side(from) : xs[b.pos - 1];
+        const from = last ? where(last, start).x : b.do === "vao" && !ghost ? side(xs[b.pos - 1]) : xs[b.pos - 1], to = b.do === "ra" ? ghost ? from : side(from) : b.do === "nam" && bed ? bed[0] - 45 * size : xs[b.pos - 1];
         const speed = (Math.abs(to - from) > V.W * .55 ? 520 : 400) * Math.sqrt(LOOKS[who.look].size), go = Math.abs(to - from) / speed;
         keys.push({ b, start, from, to, speed, go, walk: b.do === "di_bo" && out && !ghost });
       });
@@ -326,7 +328,7 @@
     const spans = strolls.sort((a, b) => a[0] - b[0]).reduce((r, [a, b]) => { const p = r[r.length - 1]; if (p && a <= p[1]) p[1] = Math.max(p[1], b); else r.push([a, b]); return r; }, []);
     const cam = t => spans.reduce((sum, [a, b]) => sum + clamp(t - a, 0, b - a) * 205, 0);
     const scare = s.beats.find(b => b.do === "giat_minh" || b.mood === "lo" || b.mood === "bat_ngo");
-    return { people, cam, at, end, alarm: scare ? (tm.still ? 0 : Math.max(at(scare.line) - .8, 0)) : 1e9 };
+    return { people, cam, at, end, bed, alarm: scare ? (tm.still ? 0 : Math.max(at(scare.line) - .8, 0)) : 1e9 };
   }
   function perform(s, plan, tm, t) {
     const aim = [V.panel[0] + V.panel[2] / 2, V.panel[1] + V.panel[3] * .8], shown = s.heading || s.items.length, cam = plan.cam(t);
@@ -334,18 +336,19 @@
       let n = 0; while (n + 1 < p.keys.length && t >= p.keys[n + 1].start) n++;
       const key = p.keys[n], w = p.where(key, t), stroll = p.keys.reduce((sum, q) => sum + (q.walk ? plan.cam(Math.min(t, q.end)) - plan.cam(Math.min(t, q.start)) : 0), 0);
       const walked = p.keys.slice(0, n + 1).reduce((sum, q, i) => sum + Math.abs(p.where(q, i < n ? p.keys[i + 1].start : t).x - q.from), 0) + stroll;
-      return { p, key, w, x: w.x - (cam - stroll), walked, on: t >= key.start, there: ease(t, key.start + key.go, .35), strolling: key.walk ? ease(t, key.start, .25) : 0 };
+      return { p, key, w, x: w.x - (cam - stroll), walked, on: t >= key.start, there: !n && key.b.line === 1 && !key.go && ["ngoi", "nam"].includes(key.b.do) ? 1 : ease(t, key.start + key.go, .35), strolling: key.walk ? ease(t, key.start, .25) : 0 };
     });
     // Người đứng thấp hơn vẽ sau. Trẻ con đứng gần máy quay hơn một chút.
     cast.map(a => {
       const { p, key, w } = a, b = key.b, before = p.keys[p.keys.indexOf(key) - 1]?.b, live = a.on ? b : before || { mood: "thuong" }, moving = Math.max(w.moving, a.strolling);
       const others = cast.filter(q => q !== a && q.x > 0 && q.x < V.W), near = others.sort((u, v) => Math.abs(u.x - a.x) - Math.abs(v.x - a.x))[0];
-      const target = near ? Math.sign(near.x - a.x) : a.x < V.W * .6 ? 1 : -1, face = a.strolling ? 1 : w.moving ? w.d : live.do === "chi" && shown ? Math.sign(aim[0] - a.x) || 1 : target || 1;
+      const target = near ? Math.sign(near.x - a.x) : a.x < V.W * .6 ? 1 : -1, face = live.do === "nam" && !w.moving ? -1 : a.strolling ? 1 : w.moving ? w.d : live.do === "chi" && shown ? Math.sign(aim[0] - a.x) || 1 : target || 1;
       const shock = live.do === "giat_minh" ? t - key.start - key.go : -1, talking = a.on && b.talk && t < plan.end(b.line) + .05 && !tm.still;
-      const pose = { chi: "chi", vay: "vay", ngoi: "ngoi", nghi: "nghi", om_dau: "om_dau", nhay: "nhay", nga: "nga" }[live.do];
+      const pose = { chi: "chi", vay: "vay", ngoi: "ngoi", nghi: "nghi", om_dau: "om_dau", nhay: "nhay", nga: "nga", nam: "nga" }[live.do];
       const seen = p.ghost ? .9 * (!a.on ? live !== b && !before && b.do === "vao" ? 0 : 1 : b.do === "vao" && !before ? ease(t, key.start, 1.4) : b.do === "ra" ? 1 - ease(t, key.start, 1.2) : 1) : 1;
       const point = shown ? aim : [near ? near.x : a.x + face * 400, V.feet - 330];
-      return { y: V.feet + (p.size < V.size * .8 ? 16 : 0) + p.id * 3, shock, draw() {
+      const ground = V.feet + (p.size < V.size * .8 ? 16 : 0) + p.id * 3;
+      return { y: live.do === "nam" && plan.bed ? mix(ground, plan.bed[1] + 52 * p.size, a.there) : ground, shock, draw() {
         seed = 20000 + p.id * 900; if (!seen) return;
         const top = c; if (p.ghost) { glow(a.x, this.y - 230, 330, "#CFE3F2", .35 * seen); c = layer(top); }
         person({ x: a.x, y: this.y, size: V.size, face, walked: a.walked, moving, pose, k: a.on ? a.there : 0, aim: point, mood: shock > -.01 && shock < 9e9 && live.do === "giat_minh" ? "bat_ngo" : live.mood, talk: talking ? tm.mouth?.[Math.floor(t * 15)] || 0 : 0,
@@ -367,7 +370,9 @@
   function caption(lines, tm, t) {
     let i = 0; while (i + 1 < tm.starts.length && t >= tm.starts[i + 1] - .05) i++;
     if (!tm.still && (t < tm.starts[i] - .05 || t > tm.ends[i] + .35)) return;
-    font(54, 800); const rows = wrap(lines[i], V.safe), pages = Math.ceil(rows.length / V.rows);
+    font(54, 800); let rows = wrap(lines[i], V.safe); const pages = Math.ceil(rows.length / V.rows);
+    // Thu hẹp dần khi số trang chưa đổi, để không trang nào chỉ còn một chữ.
+    if (rows.length > 1) for (let w = V.safe - 30; w > 200; w -= 30) { const next = wrap(lines[i], w); if (next.length > pages * V.rows) break; rows = next; }
     // Chia thời gian theo số chữ của từng trang phụ đề.
     const text = Array.from({ length: pages }, (_, k) => rows.slice(k * V.rows, (k + 1) * V.rows)), total = lines[i].length; let k = 0, past = 0; const done = tm.still ? 0 : (t - tm.starts[i]) / (tm.ends[i] - tm.starts[i] || 1);
     while (k + 1 < pages && done >= (past + text[k].join(" ").length) / total) past += text[k++].join(" ").length;
