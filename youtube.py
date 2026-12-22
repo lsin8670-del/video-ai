@@ -15,6 +15,8 @@ REVOKE = "https://oauth2.googleapis.com/revoke"
 CHANNELS = "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true"
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
 SCOPES = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+# Chỉ để hiện thống kê, thiếu thì vẫn đăng được video
+STATS = ("https://www.googleapis.com/auth/yt-analytics.readonly", "https://www.googleapis.com/auth/yt-analytics-monetary.readonly")
 CHUNK = 8 * 1024 * 1024  # phải là bội số của 256 KB
 REASONS = {
     "quotaExceeded": "Hôm nay đã hết lượt đăng qua API. Lượt mới tính lại vào khoảng 14-15 giờ chiều theo giờ Việt Nam.",
@@ -67,7 +69,7 @@ def begin(client, email, redirect):
     """Trả về (địa chỉ trang cho phép của Google, state, verifier)."""
     state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    ask = {"client_id": client["id"], "redirect_uri": redirect, "response_type": "code", "scope": SCOPES, "state": state, "code_challenge": challenge,
+    ask = {"client_id": client["id"], "redirect_uri": redirect, "response_type": "code", "scope": " ".join([SCOPES, *STATS]), "state": state, "code_challenge": challenge,
            "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent select_account" if not email else "consent"}
     return AUTH + "?" + urllib.parse.urlencode({**ask, **({"login_hint": email} if email else {})}), state, verifier
 
@@ -84,7 +86,7 @@ def finish(client, code, verifier, redirect):
     items = json.loads(body).get("items") or []
     if not items:
         raise YouTubeError(REASONS["youtubeSignupRequired"])
-    return {"id": items[0]["id"], "title": items[0]["snippet"]["title"], "token": got["refresh_token"]}
+    return {"id": items[0]["id"], "title": items[0]["snippet"]["title"], "token": got["refresh_token"], "scope": got["scope"]}
 
 
 def forget(channel):

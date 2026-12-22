@@ -22,6 +22,7 @@ from pydantic import AfterValidator, BaseModel, Field
 import art
 import render
 import shorts
+import stats
 import voice
 import writer
 import youtube
@@ -474,6 +475,14 @@ def youtube_forget(cid: str):
     y = youtube_file()
     store(DATA / "youtube.json", {**y, "channels": [c for c in y["channels"] if c["id"] != cid]}, 0o600)
     return youtube_state()
+
+
+@app.get("/api/stats")
+def channel_stats(days: Literal["7", "28", "90", "365"] = "28", fresh: bool = False):
+    y = youtube_file()
+    posts = [p["channel"] for f in DATA.glob("*/project.json") for p in json.loads(f.read_text()).get("posts", [])]
+    posts += [p["channel"] for f in CUTS.glob("*/cat.json") for c in json.loads(f.read_text())["clips"] for p in c["posts"]]
+    return [{**c, "posted": posts.count(c["title"])} for c in stats.channels(y["client"], y["channels"], int(days), fresh)]
 
 
 def scene_of(pid, index):

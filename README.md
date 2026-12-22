@@ -41,6 +41,10 @@ Muốn mở ra Internet thì đặt mật khẩu, đặt tool sau Caddy để c�
 
 Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key và quyền đăng YouTube, đừng gửi cho người khác.
 
+## Thống kê
+
+Trang "Thống kê" hiện lượt xem, giờ xem, doanh thu, video và quốc gia xem nhiều nhất của từng kênh, kèm mức còn thiếu để được bật kiếm tiền. Cần bật [YouTube Analytics API](https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com) trong dự án Google Cloud và cho phép quyền xem số liệu khi nối kênh.
+
 ## Dịch Anh - Việt
 
 Trong "Video và đăng", bấm "Dịch sang tiếng Anh" hoặc "Dịch sang tiếng Việt" để có một video mới bằng ngôn ngữ kia, giữ nguyên cảnh và diễn xuất. Video gốc không đổi.

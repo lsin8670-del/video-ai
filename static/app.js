@@ -134,7 +134,7 @@ function voicePick(lang, value, onchange, label, none) {
 }
 
 /* ---------- trang đầu ---------- */
-const topBar = here => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), el("span", {}, "Xưởng video")), el("nav", { className: "places" }, [["", "Làm video"], ["cat", "Cắt Shorts"], ["kenh", "Kênh"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v))), el("span", { className: "grow" }), button("gear", "quiet", openSettings, "Cài đặt AI"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
+const topBar = here => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), el("span", {}, "Xưởng video")), el("nav", { className: "places" }, [["", "Làm video"], ["cat", "Cắt Shorts"], ["kenh", "Kênh"], ["thong-ke", "Thống kê"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v))), el("span", { className: "grow" }), button("gear", "quiet", openSettings, "Cài đặt AI"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
 const DEMO = {
   so_do: { style: "so_do", theme: "vang", lang: "vi", host: "nu", art: {}, scenes: [{ kind: "so_lon", heading: "Số người xem mỗi tháng", icon: "", mood: "bat_ngo", items: [{ label: "", value: 72, suffix: "%", note: "", icon: "", line: 1 }], source: "", lines: ["Bảy mươi hai phần trăm xem trên điện thoại."] }] },
   nguoi_que: { style: "nguoi_que", theme: "vang", lang: "vi", host: "nu", art: {}, cast: [{ name: "a", look: "nu", shirt: "do" }, { name: "b", look: "nam", shirt: "xanh" }], scenes: [{ place: "pho", light: "chieu", weather: "tanh", heading: "", items: [], source: "", lines: ["Chiều hôm đó, họ gặp lại nhau."], beats: [{ who: "a", line: 1, do: "vay", pos: 2, mood: "vui", talk: false, icon: "" }, { who: "b", line: 1, do: "dung", pos: 4, mood: "bat_ngo", talk: false, icon: "" }] }] },
@@ -529,6 +529,92 @@ function editPlan(c) {
   });
 }
 
+/* ---------- thống kê ---------- */
+const RANGES = { 7: "7 ngày", 28: "28 ngày", 90: "90 ngày", 365: "1 năm" }, BLUE = "#338ced", AQUA = "#00a888";
+const whole = n => Math.round(n).toLocaleString("vi-VN"), short = n => n >= 1e4 ? new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 }).format(n) : whole(n);
+const dollars = n => "$" + n.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dayName = d => { const [y, m, n] = d.split("-"); return `${+n}/${+m}/${y}`; }, dayShort = d => { const [, m, n] = d.split("-"); return `${+n}/${+m}`; };
+const country = code => { try { return new Intl.DisplayNames("vi", { type: "region" }).of(code); } catch { return code; } };
+const svg = (tag, props = {}, ...kids) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...kids.flat().filter(Boolean)); return e; };
+const totals = list => list.reduce((a, b) => a + b, 0);
+function niceTop(max, money) { if (max <= 0) return money ? 1 : 4; const p = 10 ** Math.floor(Math.log10(max / 4)); let step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(k => k * p * 4 >= max) * p; if (!money) step = Math.max(1, Math.ceil(step)); return step * 4; }
+/* Một chuỗi số theo thời gian. points: [{ from, to, value }] */
+function chart(points, { label, color, money, bars }) {
+  const say = v => money ? dollars(v) : whole(v), when = p => p.from === p.to ? dayName(p.from) : `${dayShort(p.from)} - ${dayName(p.to)}`;
+  const tip = el("div", { className: "tip", hidden: true }), box = el("div", { className: "plot", tabIndex: 0, role: "img", "aria-label": `${label}: ${points.length ? `${say(totals(points.map(p => p.value)))} trong kỳ, cao nhất ${say(Math.max(...points.map(p => p.value)))}` : "chưa có số liệu"}. Dùng phím mũi tên để xem từng mốc.` });
+  let on = -1, move = () => {};
+  const paint = () => {
+    const W = box.clientWidth, H = 220, top = 12, bottom = 26, max = niceTop(Math.max(0, ...points.map(p => p.value)), money), axis = v => money ? (max < 8 ? dollars(v) : "$" + short(v)) : short(v);
+    if (!W) return;
+    const left = 14 + Math.max(...[0, 1, 2, 3, 4].map(k => axis(max * k / 4).length)) * 7.2, right = 10, slot = (W - left - right) / points.length, x = i => left + slot * (i + .5), y = v => top + (H - top - bottom) * (1 - v / max);
+    const text = (t, a, b, anchor) => { const e = svg("text", { x: a, y: b, "text-anchor": anchor }); e.textContent = t; return e; };
+    const every = Math.max(1, Math.ceil(points.length / Math.max(2, Math.floor((W - left) / 74)))), line = points.map((p, i) => `${x(i)},${y(p.value)}`).join(" L"), wide = Math.max(1, Math.min(24, slot - 2));
+    const hair = svg("line", { y1: top, y2: H - bottom, class: "hair", visibility: "hidden" }), dot = svg("circle", { r: 4.5, fill: color, class: "dot", visibility: "hidden" });
+    const column = p => { const h = y(0) - y(p.value), r = Math.min(4, wide / 2, h); return h > 0 ? `M${-wide / 2},0 V${-h + r} q0,${-r} ${r},${-r} H${wide / 2 - r} q${r},0 ${r},${r} V0 Z` : ""; };
+    const marks = bars ? points.map((p, i) => svg("path", { d: column(p), transform: `translate(${x(i)} ${y(0)})`, fill: color })) : [svg("path", { d: `M${x(0)},${y(0)} L${line} L${x(points.length - 1)},${y(0)} Z`, fill: color, opacity: .12 }), svg("path", { d: "M" + line, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" })];
+    const pic = svg("svg", { width: W, height: H, "aria-hidden": "true" }, [0, 1, 2, 3, 4].map(k => [svg("line", { x1: left, x2: W - right, y1: y(max * k / 4), y2: y(max * k / 4), class: "grid" }), text(axis(max * k / 4), left - 8, y(max * k / 4) + 4, "end")]).flat(),
+      points.map((p, i) => i % every === 0 && text(dayShort(p.from), x(i), H - 8, "middle")), hair, marks, dot);
+    box.replaceChildren(pic, tip);
+    move = i => {
+      on = i; tip.hidden = i < 0; hair.setAttribute("visibility", i < 0 || bars ? "hidden" : "visible"); dot.setAttribute("visibility", i < 0 || bars ? "hidden" : "visible");
+      if (bars) marks.forEach((m, k) => m.setAttribute("opacity", i < 0 || k === i ? 1 : .45));
+      if (i < 0) return;
+      const p = points[i]; hair.setAttribute("x1", x(i)); hair.setAttribute("x2", x(i)); dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p.value));
+      tip.replaceChildren(el("b", {}, say(p.value)), el("span", {}, when(p))); tip.style.left = Math.min(Math.max(x(i), tip.offsetWidth / 2), W - tip.offsetWidth / 2) + "px"; tip.style.top = Math.max(0, y(p.value) - tip.offsetHeight - 12) + "px";
+    };
+    pic.onpointermove = e => move(Math.min(points.length - 1, Math.max(0, Math.floor((e.clientX - pic.getBoundingClientRect().left - left) / slot))));
+    pic.onpointerleave = () => move(-1);
+  };
+  box.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); move(Math.min(points.length - 1, Math.max(0, on + d))); } }; box.onblur = () => move(-1);
+  if (!points.length) return el("p", { className: "empty" }, "Chưa có số liệu trong khoảng này.");
+  new ResizeObserver(paint).observe(box);
+  return el("div", {}, box, el("details", {}, el("summary", {}, "Xem dạng bảng"), table(["Thời gian", label], points.map(p => [when(p), say(p.value)]).reverse())));
+}
+const table = (heads, rows) => el("div", { className: "figures" }, el("table", {}, el("thead", {}, el("tr", {}, heads.map(h => el("th", { scope: "col" }, h)))), el("tbody", {}, rows.map(r => el("tr", {}, r.map(c => el("td", {}, c)))))));
+/* 1 năm thì gộp theo tuần cho dễ nhìn */
+function spans(days, get) { const size = days.length > 100 ? 7 : 1, out = []; for (let i = 0; i < days.length; i += size) { const part = days.slice(i, i + size); out.push({ from: part[0].day, to: part.at(-1).day, value: totals(part.map(get)) }); } return out; }
+const meters = (rows, color) => { const max = Math.max(1, ...rows.map(r => r[1])); return el("div", { className: "meters" }, rows.map(([name, value]) => el("div", {}, el("span", {}, name), el("i", {}, el("b", { style: `width:${value / max * 100}%;background:${color}` })), el("span", { className: "num" }, whole(value))))); };
+function tile(name, value, now, before) {
+  const change = before > 0 ? (now - before) / before * 100 : null;
+  return el("div", { className: "tile" }, el("span", {}, name), el("b", {}, value), change !== null && el("span", { className: "hint " + (Math.abs(change) < .5 ? "" : change > 0 ? "up" : "down") }, Math.abs(change) < .5 ? "Bằng kỳ trước" : `${change > 0 ? "▲" : "▼"} ${Math.abs(change).toLocaleString("vi-VN", { maximumFractionDigits: 0 })}% so với kỳ trước`));
+}
+const reconnect = c => guard(async () => { location.href = (await api("/youtube/connect", "POST", { email: channelOf(c.id)?.plan?.email || "" })).url; });
+const PAID = c => c.need ? ["", "Chưa đọc được"] : c.paid ? ["done", "Đã bật kiếm tiền"] : c.paid === false ? ["", "Chưa bật kiếm tiền"] : ["", "Chưa cho xem doanh thu"];
+async function statsPage(fresh) {
+  document.title = "Thống kê - Xưởng video";
+  const days = RANGES[localStorage.range] ? localStorage.range : "28";
+  if (!document.querySelector(".stats")) { app.className = ""; app.replaceChildren(topBar("thong-ke"), el("main", { className: "home stats" }, el("h1", {}, "Thống kê"), el("p", { className: "hint", role: "status" }, "Đang lấy số liệu từ YouTube"))); }
+  document.querySelector(".stats").setAttribute("aria-busy", "true");
+  [tube] = await Promise.all([api("/youtube"), null]);
+  const all = await api(`/stats?days=${days}${fresh ? "&fresh=true" : ""}`);
+  if (location.hash !== "#thong-ke") return;
+  const one = all.length === 1 ? all[0] : all.find(c => c.id === localStorage.watching), shown = one ? [one] : all, ready = shown.filter(c => !c.need), paid = ready.filter(c => c.paid);
+  const sum = (key, part = "total") => totals(ready.map(c => c[part][key])), byDay = {};
+  for (const c of ready) for (const d of c.days) { const t = byDay[d.day] ||= { day: d.day, views: 0, earned: 0 }; t.views += d.views; t.earned += d.earned || 0; }
+  const line = Object.values(byDay).sort((a, b) => a.day < b.day ? -1 : 1), step = line.length > 100 ? "mỗi tuần" : "mỗi ngày";
+  const top = ready.flatMap(c => c.top.map(v => ({ ...v, channel: c.title }))).sort((a, b) => b.views - a.views).slice(0, 10), places = {};
+  for (const c of ready) for (const p of c.countries) places[p.code] = (places[p.code] || 0) + p.views;
+  const problem = c => c.need && el("div", { className: "card notice" }, el("div", { className: "grow" }, el("b", {}, c.title), el("p", { className: "hint" }, { scope: "Kênh này nối từ trước khi có mục Thống kê. Nối lại một lần và đánh dấu các quyền xem số liệu, doanh thu.", api: "Dự án Google Cloud chưa bật YouTube Analytics API. Bật xong chờ vài phút rồi bấm Cập nhật.", error: c.error }[c.need])),
+    c.need === "api" ? el("a", { className: "link", href: "https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", target: "_blank", rel: "noopener" }, "Mở trang bật API") : button("tube", "main", reconnect(c), "Nối lại"));
+  const steps = c => { const g = c.goal, bar = (name, now, need) => el("div", { className: "goal" }, el("div", { className: "row" }, el("span", { className: "grow" }, name), el("span", { className: "hint" }, `${short(now)} / ${short(need)}`)), el("div", { className: "meter" }, el("i", { style: `width:${Math.min(100, now / need * 100)}%` })));
+    return el("article", { className: "card stack" }, el("h3", {}, c.title), bar("Người đăng ký", c.subs, g.subs), bar("Giờ xem video dài, 12 tháng", c.hours_year, g.hours), el("p", { className: "hint" }, "hoặc"), bar("Lượt xem Shorts, 90 ngày", c.shorts_quarter, g.shorts)); };
+  const waiting = ready.filter(c => !c.paid), section = (title, ...kids) => el("section", { className: "card stack" }, el("h2", {}, title), ...kids);
+  app.className = ""; app.replaceChildren(topBar("thong-ke"), el("main", { className: "home stats" },
+    el("div", { className: "row heads" }, el("h1", { className: "grow" }, "Thống kê"), all.length > 1 && select({ "": "Tất cả kênh", ...Object.fromEntries(all.map(c => [c.id, c.title])) }, one?.id || "", e => { localStorage.watching = e.target.value; statsPage(); }, { "aria-label": "Kênh" }),
+      segment("Khoảng thời gian", RANGES, days, v => { localStorage.range = v; statsPage().catch(e => toast(e.message)); }), button("again", "quiet", guard(() => statsPage(true)), "Cập nhật")),
+    !all.length && el("p", { className: "empty" }, "Chưa nối kênh nào. Vào ", el("a", { href: "#kenh" }, "Kênh"), " để nối."),
+    shown.map(problem),
+    ready.length > 0 && [el("div", { className: "tiles" }, tile("Doanh thu ước tính", paid.length ? dollars(totals(paid.map(c => c.earned))) : "Chưa có", totals(paid.map(c => c.earned)), totals(paid.map(c => c.earned_before))), tile("Lượt xem", short(sum("views")), sum("views"), sum("views", "before")),
+      tile("Giờ xem", short(sum("minutes") / 60), sum("minutes"), sum("minutes", "before")), tile("Người đăng ký mới", whole(sum("gained") - sum("lost")), 0, 0), ready.length === 1 && tile("Xem được trung bình", Math.round(ready[0].total.percent) + "%", ready[0].total.percent, ready[0].before.percent)),
+      section(`Lượt xem ${step}`, chart(spans(line, d => d.views), { label: "Lượt xem", color: BLUE })), paid.length > 0 && section(`Doanh thu ước tính ${step}`, chart(spans(line, d => d.earned), { label: "Doanh thu", color: AQUA, money: true, bars: true }))],
+    all.length > 0 && !one && section("Từng kênh", table(["Kênh", "Kiếm tiền", "Doanh thu", "Lượt xem", "Người đăng ký", "Video công khai", "Đăng từ tool"], all.map(c => [c.title, el("span", { className: "status" }, el("i", { className: "state " + PAID(c)[0] }), PAID(c)[1]), c.paid ? dollars(c.earned) : "-", c.need ? "-" : whole(c.total.views), c.subs === undefined ? "-" : whole(c.subs), c.videos === undefined ? "-" : whole(c.videos), whole(c.posted)]))),
+    one && el("div", { className: "tiles" }, tile("Kiếm tiền", one.need || one.paid === null ? "Chưa rõ" : one.paid ? "Đã bật" : "Chưa bật"), one.subs !== undefined && [tile("Người đăng ký", whole(one.subs)), tile("Tổng lượt xem", short(one.views)), tile("Video công khai", whole(one.videos))], tile("Đăng từ tool", whole(one.posted))),
+    ready.length > 0 && el("div", { className: "halves" }, section("Video xem nhiều nhất", top.length ? table(["Video", "Lượt xem", "Xem được", ...(paid.length ? ["Doanh thu"] : [])], top.map(v => [el("div", {}, el("a", { href: "https://youtu.be/" + v.id, target: "_blank", rel: "noopener" }, v.title), !one && all.length > 1 && el("span", { className: "hint" }, v.channel)), whole(v.views), Math.round(v.percent) + "%", ...(paid.length ? [v.earned === null ? "-" : dollars(v.earned)] : [])])) : el("p", { className: "empty" }, "Chưa có lượt xem.")),
+      section("Người xem ở đâu", Object.keys(places).length ? meters(Object.entries(places).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [country(k), v]), BLUE) : el("p", { className: "empty" }, "Chưa có lượt xem."))),
+    waiting.length > 0 && el("section", { className: "stack" }, el("h2", {}, "Đường tới kiếm tiền"), el("p", { className: "hint" }, "Cần đủ người đăng ký và một trong hai mục còn lại. YouTube tính theo lượt hợp lệ nên số trong YouTube Studio có thể thấp hơn. Từ 1/2/2027 mức giờ xem và lượt xem Shorts tăng gấp đôi."), el("div", { className: "goals" }, waiting.map(steps))),
+    ready.length > 0 && el("p", { className: "hint" }, `YouTube tính số liệu trễ 2-3 ngày. Doanh thu là ước tính, số cuối cùng nằm trong AdSense. Cập nhật lúc ${new Date(Math.min(...ready.map(c => c.at)) * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}.`)));
+}
+
 /* ---------- khung ---------- */
 function waiting() {
   const j = project.job, has = project.scenes.length;
@@ -573,6 +659,7 @@ async function route() {
     if (!voices.length) [voices, tube, account] = await Promise.all([api("/voices"), api("/youtube"), api("/account"), Stage.ready()]);
     nearby.disconnect();
     if (!id) { project = undefined; await home(); return; }
+    if (id === "thong-ke") { project = undefined; await statsPage(); return; }
     if (id === "kenh") { project = undefined; await channelsPage(); return; }
     if (id === "cat") { project = undefined; await cutsPage(); return; }
     if (id.startsWith("cat/")) { project = undefined; cut = await api("/cuts/" + id.slice(4)); drawCut(); scrollTo(0, 0); watchCut(); return; }
