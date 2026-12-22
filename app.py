@@ -7,13 +7,14 @@ import os
 import re
 import secrets
 import shutil
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field
 
@@ -22,11 +23,12 @@ import render
 import voice
 import writer
 import youtube
+from login import COOKIE, DAYS, Login
 
 ROOT = Path(__file__).parent
 DATA = Path(os.environ.get("VIDEO_TOOL_DATA", ROOT / "data"))
 PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
-URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web có mật khẩu
+URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", URL.split("://")[-1]}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": []}  # cho kịch bản lưu trước khi có các mục này
@@ -39,8 +41,11 @@ async def local_only(request: Request, call_next):
     origin = request.headers.get("origin")
     if request.headers.get("host") not in HOSTS or (origin and origin.split("://")[-1] not in HOSTS):
         return JSONResponse({"detail": "Địa chỉ này không được phép mở tool."}, 403)
+    path = request.url.path
+    if guarded() and not (path in OPEN or path.startswith(("/fonts/", "/stage/"))) and not account.valid(request.cookies.get(COOKIE)):
+        return JSONResponse({"detail": "Hãy đăng nhập lại."}, 401) if path.startswith("/api/") else RedirectResponse("/dang-nhap", 303)
     response = await call_next(request)
-    if not request.url.path.startswith("/fonts"):
+    if not path.startswith("/fonts"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -73,6 +78,74 @@ def digest(p):
     look = [p["style"], p["cast"]] if p["style"] == "nguoi_que" else [p["theme"], p["host"]]
     parts = [p["scenes"], p["say"], look[0], p["lang"], p["voice"], look[1]]
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+account = Login(DATA / "dang-nhap.json", store)
+OPEN = {"/dang-nhap", "/dang-nhap.js", "/style.css", "/icon.svg", "/api/login"}
+
+
+def guarded():
+    """Chạy ở địa chỉ công khai thì luôn đòi mật khẩu, kể cả khi quên chưa đặt."""
+    return bool(account.saved) or not URL.startswith("http://127.0.0.1")
+
+
+def enter(response):
+    response.set_cookie(COOKIE, account.ticket(), max_age=DAYS * 86400, httponly=True, secure=URL.startswith("https:"), samesite="lax")
+    return {}
+
+
+def prove(request, password):
+    who = request.client.host if request.client else ""
+    if wait := account.waiting(who):
+        raise HTTPException(429, f"Sai quá nhiều lần. Hãy thử lại sau {wait // 60 + 1} phút.")
+    if not account.check(who, password):
+        raise HTTPException(403, "Mật khẩu chưa đúng.")
+
+
+class Password(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class NewPassword(Password):
+    new: str = Field(max_length=200)
+
+
+@app.get("/dang-nhap")
+def login_page(request: Request):
+    if not guarded() or account.valid(request.cookies.get(COOKIE)):
+        return RedirectResponse("/", 303)
+    return FileResponse(ROOT / "static/dang-nhap.html")
+
+
+@app.post("/api/login")
+def log_in(body: Password, request: Request, response: Response):
+    if not account.saved:
+        raise HTTPException(409, "Chưa đặt mật khẩu. Trên máy chủ hãy chạy: .venv/bin/python app.py mat-khau")
+    prove(request, body.password)
+    return enter(response)
+
+
+@app.get("/api/account")
+def get_account():
+    return {"login": guarded()}
+
+
+@app.post("/api/logout")
+def log_out(response: Response):
+    response.delete_cookie(COOKIE)
+    return {}
+
+
+@app.put("/api/account")
+def change_password(body: NewPassword, request: Request, response: Response):
+    if not account.saved:
+        raise HTTPException(409, "Bản này chạy trên máy cá nhân nên không có mật khẩu.")
+    prove(request, body.password)
+    try:
+        account.set(body.new)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return enter(response)
 
 
 def settings():
@@ -441,4 +514,11 @@ app.mount("/", StaticFiles(directory=ROOT / "static", html=True))
 if __name__ == "__main__":
     import uvicorn
     DATA.mkdir(exist_ok=True)
+    if sys.argv[1:] == ["mat-khau"]:
+        import getpass
+        try:
+            account.set(getpass.getpass("Mật khẩu mới: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n"))
+        except ValueError as e:
+            sys.exit(str(e))
+        sys.exit("Đã đặt mật khẩu. Khởi động lại tool để áp dụng.")
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

@@ -30,12 +30,12 @@ AI viết kịch bản dùng một trong hai cách:
 Mở http://127.0.0.1:8765. Tool chỉ nhận kết nối từ chính máy này.
 Đổi cổng bằng `VIDEO_TOOL_PORT`, đổi thư mục dữ liệu bằng `VIDEO_TOOL_DATA`.
 
-Tool không có đăng nhập. Muốn mở ra Internet thì đặt sau Caddy có HTTPS và mật khẩu, rồi chạy tool với `VIDEO_TOOL_URL=https://ten-mien`:
+Muốn mở ra Internet thì đặt mật khẩu, đặt tool sau Caddy để có HTTPS, rồi chạy với `VIDEO_TOOL_URL=https://ten-mien`. Có địa chỉ công khai thì tool luôn đòi đăng nhập.
 
+    .venv/bin/python app.py mat-khau
+
+    # /etc/caddy/Caddyfile
     ten-mien {
-        basic_auth {
-            ten-dang-nhap MA_BAM_TU_LENH_caddy_hash-password
-        }
         reverse_proxy 127.0.0.1:8765
     }
 
@@ -47,6 +47,7 @@ Bấm "Kênh YouTube" trên trang và làm theo các bước để tạo Client 
 
 ## Mã nguồn
 
+- `login.py`: mật khẩu và phiên đăng nhập.
 - `youtube.py`: nối kênh và đăng video.
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.

@@ -22,7 +22,7 @@ const app = document.getElementById("app");
 const HEX = { xanh: "#3F6A94", do: "#A9503F", la: "#5E7B4C", vang: "#B8863B", tim: "#6A5785", ngoc: "#3E7C80", trang: "#E6E2D4", den: "#2C2A2E" };
 const PRIVACY = { public: "Công khai", unlisted: "Không công khai, ai có link thì xem", private: "Riêng tư" };
 const TABS = { script: "Kịch bản", cast: "Nhân vật", video: "Video và đăng" };
-let voices = [], tube = { ready: false, channels: [] }, project, tab = "script", at = 0, view = "ngang", open, timer, poll, saving = Promise.resolve(), sound, gallery;
+let voices = [], tube = { ready: false, channels: [] }, account = {}, project, tab = "script", at = 0, view = "ngang", open, timer, poll, saving = Promise.resolve(), sound, gallery;
 
 /* ---------- mảnh ghép ---------- */
 function el(tag, props = {}, ...kids) {
@@ -39,8 +39,8 @@ function el(tag, props = {}, ...kids) {
 const ICONS = {
   play: "M7 4.500v15l12-7.500z", pause: "M8 5v14M16 5v14", plus: "M12 5v14M5 12h14", close: "M6 6l12 12M18 6 6 18", back: "M14.500 5.500 8 12l6.500 6.500", up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6",
   trash: "M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5", again: "M19 12a7 7 0 1 1-2.200-5.100M19 4v4h-4", film: "M4 5h16v14H4zM8 5v14M16 5v14M4 9.700h4M4 14.300h4M16 9.700h4M16 14.300h4", ear: "M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6",
-  gear: "M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800", tube: "M3.500 8.500c0-2 1-3 3-3h11c2 0 3 1 3 3v7c0 2-1 3-3 3h-11c-2 0-3-1-3-3zM10.500 9.500v5l4-2.500z",
-  load: "M12 4a8 8 0 1 0 8 8", copy: "M9 9h10v10H9zM15 9V5H5v10h4", save: "M12 4v11M7 10.500l5 5 5-5M5 20h14", send: "M12 20V8M7 12.500l5-5 5 5M5 4h14", image: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01",
+  lock: "M6 10.500h12v9H6zM8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500M12 14v2", gear: "M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800", tube: "M3.500 8.500c0-2 1-3 3-3h11c2 0 3 1 3 3v7c0 2-1 3-3 3h-11c-2 0-3-1-3-3zM10.500 9.500v5l4-2.500z",
+  exit: "M10 4.500H5v15h5M15 8l4 4-4 4M19 12H9.500", load: "M12 4a8 8 0 1 0 8 8", copy: "M9 9h10v10H9zM15 9V5H5v10h4", save: "M12 4v11M7 10.500l5 5 5-5M5 20h14", send: "M12 20V8M7 12.500l5-5 5 5M5 4h14", image: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01",
 };
 function icon(name) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); s.append(p); return s; }
 const button = (name, className, onclick, text, props = {}) => el("button", { type: "button", className: className + (text ? "" : " square"), onclick, ...props }, name && icon(name), text);
@@ -61,6 +61,7 @@ async function api(path, method = "GET", body) {
   try { r = await fetch("/api" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) }); }
   catch { throw new Error("Không kết nối được tool. Kiểm tra xem tool còn đang chạy không."); }
   const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { location.href = "/dang-nhap" + location.hash; throw new Error(data.detail); }
   if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Dữ liệu nhập chưa đúng. Kiểm tra lại các ô.");
   return data;
 }
@@ -133,7 +134,7 @@ function voicePick(value, onchange, label, none) {
 }
 
 /* ---------- trang đầu ---------- */
-const topBar = () => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), "Xưởng video"), el("span", { className: "grow" }), button("tube", "quiet", openTube, "Kênh YouTube"), button("gear", "quiet", openSettings, "Cài đặt AI"));
+const topBar = () => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), "Xưởng video"), el("span", { className: "grow" }), button("tube", "quiet", openTube, "YouTube"), button("gear", "quiet", openSettings, "Cài đặt AI"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
 const DEMO = {
   so_do: { style: "so_do", theme: "vang", lang: "vi", host: "nu", art: {}, scenes: [{ kind: "so_lon", heading: "Số người xem mỗi tháng", icon: "", mood: "bat_ngo", items: [{ label: "", value: 72, suffix: "%", note: "", icon: "", line: 1 }], source: "", lines: ["Bảy mươi hai phần trăm xem trên điện thoại."] }] },
   nguoi_que: { style: "nguoi_que", theme: "vang", lang: "vi", host: "nu", art: {}, cast: [{ name: "a", look: "nu", shirt: "do" }, { name: "b", look: "nam", shirt: "xanh" }], scenes: [{ place: "pho", light: "chieu", weather: "tanh", heading: "", items: [], source: "", lines: ["Chiều hôm đó, họ gặp lại nhau."], beats: [{ who: "a", line: 1, do: "vay", pos: 2, mood: "vui", talk: false, icon: "" }, { who: "b", line: 1, do: "dung", pos: 4, mood: "bat_ngo", talk: false, icon: "" }] }] },
@@ -444,7 +445,7 @@ async function route() {
   if (timer) await flush();
   const id = location.hash.slice(1);
   try {
-    if (!voices.length) [voices, tube] = await Promise.all([api("/voices"), api("/youtube"), Stage.ready()]);
+    if (!voices.length) [voices, tube, account] = await Promise.all([api("/voices"), api("/youtube"), api("/account"), Stage.ready()]);
     nearby.disconnect();
     if (!id) { project = undefined; await home(); return; }
     project = await api("/projects/" + id);
@@ -454,6 +455,20 @@ async function route() {
 }
 
 /* ---------- hộp thoại cố định ---------- */
+function openAccount() {
+  sheet("Tài khoản", close => {
+    const input = (label, name, autocomplete) => field(label, el("input", { type: "password", name, autocomplete, required: true, minLength: name === "password" ? 1 : 8, maxLength: 200 }));
+    const problem = el("p", { className: "error", role: "alert", hidden: true }), save = el("button", { className: "main" }, "Đổi mật khẩu");
+    return [el("form", { onsubmit: async e => {
+      e.preventDefault(); const f = e.target; save.disabled = true; problem.hidden = true;
+      try {
+        if (f.new.value !== f.again.value) throw new Error("Hai lần nhập mật khẩu mới chưa giống nhau.");
+        await api("/account", "PUT", { password: f.password.value, new: f.new.value }); close(); toast("Đã đổi mật khẩu. Các máy khác phải đăng nhập lại.");
+      } catch (err) { problem.textContent = err.message; problem.hidden = false; } finally { save.disabled = false; }
+    } }, el("input", { hidden: true, autocomplete: "username", value: "xuong-video", readOnly: true }), input("Mật khẩu hiện tại", "password", "current-password"), input("Mật khẩu mới, ít nhất 8 ký tự", "new", "new-password"), input("Nhập lại mật khẩu mới", "again", "new-password"), problem,
+      el("div", { className: "row" }, button("exit", "quiet", guard(async () => { await saved(); await api("/logout", "POST"); location.href = "/dang-nhap"; }), "Đăng xuất"), el("span", { className: "grow" }), button(null, "quiet", close, "Đóng"), save))];
+  });
+}
 const box = document.getElementById("settings"), form = document.getElementById("settings-form"), problem = document.getElementById("settings-error");
 const openSettings = guard(async () => { const s = await api("/settings"); form.endpoint.value = s.endpoint; form.model.value = s.model; form.key.value = ""; form.key.placeholder = s.has_key ? "Đã lưu, để trống nếu không đổi" : ""; problem.hidden = true; box.showModal(); });
 form.onsubmit = async e => {
