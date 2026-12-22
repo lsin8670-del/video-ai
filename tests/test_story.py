@@ -158,5 +158,35 @@ for name in dir(test_stage.Stage):   # chỉ mượn trình duyệt, không ch�
     if name.startswith("test_"):
         setattr(Picture, name, None)
 
+
+class Translate(unittest.TestCase):
+    OLD = {"title": "Ma", "description": "", "caption": "", "tags": ["ma"], "style": "nguoi_que", "voice": "Michael", "cast": [{"name": "Cô Hà", "look": "ba", "shirt": "den", "voice": "Mai Anh"}],
+           "scenes": [{"place": "nha", "light": "dem", "weather": "mua", "heading": "", "source": "", "items": [{"label": "Năm", "value": 20, "suffix": "năm", "note": "", "icon": "", "line": 2}], "lines": [f"Câu {n}.", "Tôi đây."],
+                       "beats": [{"who": "Cô Hà", "line": 2, "do": "vay", "pos": 2, "mood": "lo", "talk": True, "icon": ""}]} for n in range(12)]}
+
+    def run_with(self, broken):
+        calls = []
+        def ask(system, user, cfg, schema):
+            if schema is writer.ABOUT:
+                return {"title": "Ghost", "description": "", "caption": "", "tags": ["ghost"], "names": ["Mrs. Ha"], "terms": []}
+            want = json.loads(user)["can_dich"]; calls.append(want)
+            return {"say": [{"word": "Ha", "spoken": "Hah"}], "scenes": [{"n": s["n"], "heading": "", "source": "", "lines": [f"Line {s['n']}.", "I am here."][:1 if len(calls) <= broken else 2], "items": [{"label": "Years", "suffix": "years", "note": ""}]} for s in want]}
+        with patch.object(writer, "ask", ask):
+            return writer.translate(self.OLD, {}, "en"), calls
+
+    def test_only_words_change(self):
+        got, calls = self.run_with(0)
+        self.assertEqual((got["title"], got["cast"][0]["name"], len(got["scenes"]), len(calls)), ("Ghost", "Mrs. Ha", 12, 2))
+        self.assertEqual([s["lines"][0] for s in got["scenes"]], [f"Line {n}." for n in range(12)])
+        self.assertEqual(got["scenes"][3]["beats"], [{**self.OLD["scenes"][3]["beats"][0], "who": "Mrs. Ha"}])
+        self.assertEqual((got["scenes"][3]["items"][0]["value"], got["scenes"][3]["items"][0]["suffix"], got["scenes"][3]["place"]), (20, "years", "nha"))
+        self.assertEqual(voice.language(got["cast"][0]["voice"]), "en")
+
+    def test_missing_lines_are_asked_again(self):
+        self.assertEqual(len(self.run_with(2)[0]["scenes"]), 12)
+        with self.assertRaises(writer.WriterError):
+            self.run_with(99)
+
+
 if __name__ == "__main__":
     unittest.main()

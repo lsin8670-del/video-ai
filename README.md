@@ -41,6 +41,10 @@ Muốn mở ra Internet thì đặt mật khẩu, đặt tool sau Caddy để c�
 
 Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key và quyền đăng YouTube, đừng gửi cho người khác.
 
+## Dịch Anh - Việt
+
+Trong "Video và đăng", bấm "Dịch sang tiếng Anh" hoặc "Dịch sang tiếng Việt" để có một video mới bằng ngôn ngữ kia, giữ nguyên cảnh và diễn xuất. Video gốc không đổi.
+
 ## Nhiều kênh
 
 Mở "Kênh" để nối từng Gmail và đặt chủ đề, ngôn ngữ, giọng, độ dài riêng. Khi làm video, chọn kênh thì các mục này được điền sẵn và AI viết theo chủ đề của kênh. Lúc đăng, kênh đó được chọn sẵn, chọn kênh khác sẽ có cảnh báo.

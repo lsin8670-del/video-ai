@@ -331,6 +331,31 @@ def rewrite(pid: str):
     return read(pid)
 
 
+@app.post("/api/projects/{pid}/translate")
+def translate(pid: str):
+    """Tạo video mới bằng ngôn ngữ còn lại, video gốc giữ nguyên."""
+    busy(pid)
+    old = load(pid)
+    if not old["scenes"]:
+        raise HTTPException(422, "Chưa có kịch bản để dịch.")
+    lang = "en" if old["lang"] == "vi" else "vi"
+    y = youtube_file()
+    plans = {c["id"]: y["plans"][c["id"]] for c in y["channels"] if y["plans"].get(c["id"], {}).get("topic")}
+    same = [c for c, plan in plans.items() if plan["lang"] == lang]
+    channel = old["channel"] if old["channel"] in same else same[0] if len(same) == 1 else ""
+    p = {**old, "id": secrets.token_hex(6), "created": time.time(), "lang": lang, "channel": channel, "voice": voice.fit(plans[channel]["voice"] if channel else "", lang),
+         "title": "", "description": "", "caption": "", "tags": [], "say": [], "cast": [], "scenes": [], "videos": {}, "posts": []}
+    (DATA / p["id"]).mkdir(parents=True)
+    save(p)
+
+    def work(job):
+        now = load(p["id"])
+        now.update(writer.translate({**old, "voice": now["voice"]}, settings(), lang, lambda x, m: job.update(progress=round(x, 3), message=m)))
+        save(now)
+    start(p["id"], "write", "AI đang dịch kịch bản", work)
+    return view(p)
+
+
 @app.post("/api/projects/{pid}/render")
 def make(pid: str, body: Build):
     p, path = load(pid), folder(pid)
