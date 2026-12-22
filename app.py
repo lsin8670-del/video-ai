@@ -26,7 +26,8 @@ import youtube
 ROOT = Path(__file__).parent
 DATA = Path(os.environ.get("VIDEO_TOOL_DATA", ROOT / "data"))
 PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
-HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web có mật khẩu
+HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", URL.split("://")[-1]}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": []}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
@@ -37,7 +38,7 @@ async def local_only(request: Request, call_next):
     """Chặn trang web khác gọi vào tool qua trình duyệt."""
     origin = request.headers.get("origin")
     if request.headers.get("host") not in HOSTS or (origin and origin.split("://")[-1] not in HOSTS):
-        return JSONResponse({"detail": "Chỉ dùng được trên máy này."}, 403)
+        return JSONResponse({"detail": "Địa chỉ này không được phép mở tool."}, 403)
     response = await call_next(request)
     if not request.url.path.startswith("/fonts"):
         response.headers["Cache-Control"] = "no-store"
@@ -292,7 +293,7 @@ def post_video(pid: str, body: PostFile):
 @app.get("/api/youtube")
 def youtube_state():
     y = youtube_file()
-    return {"ready": bool(y["client"]), "channels": [{"id": c["id"], "title": c["title"]} for c in y["channels"]]}
+    return {"ready": bool(y["client"]), "back": BACK, "channels": [{"id": c["id"], "title": c["title"]} for c in y["channels"]]}
 
 
 @app.put("/api/youtube")
@@ -305,7 +306,7 @@ def youtube_client(body: Client):
 
 
 asked = {}  # state -> verifier, mỗi lần nối dùng một lần
-BACK = f"http://127.0.0.1:{PORT}/youtube/xong"
+BACK = URL + "/youtube/xong"
 
 
 @app.post("/api/youtube/connect")

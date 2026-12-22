@@ -61,7 +61,7 @@ class YouTube(unittest.TestCase):
         self.web = TestClient(app.app, base_url=f"http://127.0.0.1:{app.PORT}")
 
     def connect(self):
-        self.assertEqual(self.web.put("/api/youtube", json=CLIENT).json(), {"ready": True, "channels": []})
+        self.assertEqual(self.web.put("/api/youtube", json=CLIENT).json(), {"ready": True, "back": "http://127.0.0.1:8765/youtube/xong", "channels": []})
         url = self.web.post("/api/youtube/connect", json={"email": "a@gmail.com"}).json()["url"]
         ask = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
         return ask, self.web.get("/youtube/xong", params={"state": ask["state"], "code": "ma"})
@@ -70,7 +70,7 @@ class YouTube(unittest.TestCase):
         ask, page = self.connect()
         self.assertEqual((ask["login_hint"], ask["code_challenge_method"], page.status_code), ("a@gmail.com", "S256", 200))
         self.assertIn("Kênh &lt;thử&gt;", page.text)
-        self.assertEqual(self.web.get("/api/youtube").json(), {"ready": True, "channels": [{"id": "UC1", "title": "Kênh <thử>"}]})
+        self.assertEqual(self.web.get("/api/youtube").json(), {"ready": True, "back": "http://127.0.0.1:8765/youtube/xong", "channels": [{"id": "UC1", "title": "Kênh <thử>"}]})
         self.assertEqual((self.data / "youtube.json").stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.web.get("/youtube/xong", params={"state": ask["state"], "code": "ma"}).status_code, 400)  # dùng lại
         self.assertEqual(self.web.delete("/api/youtube/UC1").json()["channels"], [])

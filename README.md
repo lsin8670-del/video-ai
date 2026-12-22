@@ -30,9 +30,14 @@ AI viết kịch bản dùng một trong hai cách:
 Mở http://127.0.0.1:8765. Tool chỉ nhận kết nối từ chính máy này.
 Đổi cổng bằng `VIDEO_TOOL_PORT`, đổi thư mục dữ liệu bằng `VIDEO_TOOL_DATA`.
 
-Chạy trên máy chủ thì đừng mở cổng ra Internet, vì tool chưa có đăng nhập. Mở qua đường hầm SSH, hai đầu phải cùng số cổng:
+Tool không có đăng nhập. Muốn mở ra Internet thì đặt sau Caddy có HTTPS và mật khẩu, rồi chạy tool với `VIDEO_TOOL_URL=https://ten-mien`:
 
-    ssh -N -L 8765:127.0.0.1:8765 ten@may-chu
+    ten-mien {
+        basic_auth {
+            ten-dang-nhap MA_BAM_TU_LENH_caddy_hash-password
+        }
+        reverse_proxy 127.0.0.1:8765
+    }
 
 Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key và quyền đăng YouTube, đừng gửi cho người khác.
 

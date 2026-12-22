@@ -463,7 +463,9 @@ form.onsubmit = async e => {
   catch (err) { problem.textContent = err.message; problem.hidden = false; }
 };
 const tubeBox = document.getElementById("youtube"), connectForm = document.getElementById("connect-form"), clientForm = document.getElementById("client-form"), tubeProblem = document.getElementById("youtube-error");
+const remote = () => tube.back.startsWith("https:"); // Google chỉ cho client Desktop quay về chính máy đang mở trang
 function showTube(client = !tube.ready) {
+  if (remote()) document.getElementById("client-kind").replaceChildren("tạo client loại Web application, dán địa chỉ này vào Authorized redirect URIs: ", el("code", {}, tube.back));
   connectForm.hidden = client; clientForm.hidden = !client; tubeProblem.hidden = true;
   document.getElementById("change-client").hidden = client;
   document.getElementById("channels").replaceChildren(...tube.channels.map(c => el("li", {}, el("b", { className: "grow" }, c.title), button(null, "quiet danger", guard(async () => {
@@ -478,8 +480,8 @@ document.getElementById("change-client").onclick = () => showTube(true);
 document.getElementById("close-pictures").onclick = () => document.getElementById("pictures").close();
 clientForm.onsubmit = tubeTry(async () => {
   let c;
-  try { c = JSON.parse(await clientForm.file.files[0].text()).installed; } catch { }
-  if (!c?.client_id) throw new Error("Hãy chọn file JSON của client loại Desktop app.");
+  try { c = JSON.parse(await clientForm.file.files[0].text())[remote() ? "web" : "installed"]; } catch { }
+  if (!c?.client_id) throw new Error(`Hãy chọn file JSON của client loại ${remote() ? "Web application" : "Desktop app"}.`);
   tube = await api("/youtube", "PUT", { id: c.client_id, secret: c.client_secret }); clientForm.reset(); showTube();
 });
 connectForm.onsubmit = tubeTry(async () => { if (timer) await flush(); location.href = (await api("/youtube/connect", "POST", { email: connectForm.email.value.trim() })).url; });
