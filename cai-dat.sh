@@ -1,6 +1,7 @@
 #!/bin/bash
 # Cài Xưởng video trên Ubuntu, Debian hoặc WSL2. Chạy lại được khi bị ngắt giữa chừng hoặc khi cập nhật.
 set -euo pipefail
+umask 022
 cd "$(dirname "$0")"
 buoc() { printf '\n== %s\n' "$*"; }
 loi() { printf '\nLỗi: %s\n' "$*" >&2; exit 1; }
@@ -32,6 +33,8 @@ buoc "3/5 Bộ dựng video"
 npm ci --no-audit --no-fund --loglevel=error
 export HYPERFRAMES_NO_TELEMETRY=1 HYPERFRAMES_NO_UPDATE_CHECK=1 HYPERFRAMES_SKIP_SKILLS=1 DO_NOT_TRACK=1
 hf() { node node_modules/hyperframes/bin/hyperframes.mjs browser "$1"; }
+# HyperFrames từ chối chạy khi tài khoản khác ghi được vào hai thư mục này, mặc định của Debian là như vậy.
+mkdir -p ~/.cache && chmod go-w ~ ~/.cache
 hf ensure
 chrome=$(hf path | tail -1)
 if ldd "$chrome" | grep -q 'not found'; then
