@@ -1,0 +1,6 @@
+.venv/
+voices/
+build/
+out/
+data/
+__pycache__/

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xưởng video</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#">Xưởng video</a>
+  <button class="plain" id="open-settings">Cài đặt AI</button>
+</header>
+<main id="main"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="settings">
+  <form method="dialog" id="settings-form">
+    <h2>Cài đặt AI</h2>
+    <p class="hint">Để trống endpoint thì tool dùng Claude Code đã đăng nhập trên máy này.</p>
+    <label>Endpoint (9Router hoặc dịch vụ tương thích OpenAI)<input name="endpoint" type="url" placeholder="http://127.0.0.1:20128/v1"></label>
+    <label>API key<input name="key" type="password" autocomplete="off"></label>
+    <label>Tên model<input name="model" placeholder="opus"></label>
+    <p class="error" id="settings-error" hidden></p>
+    <div class="row end"><button class="plain" value="cancel" formnovalidate>Đóng</button><button class="main" value="save">Lưu</button></div>
+  </form>
+</dialog>
+<script src="app.js" type="module"></script>
+</body>
+</html>
