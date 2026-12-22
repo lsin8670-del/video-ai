@@ -47,7 +47,7 @@ def known(icon):
 
 
 def used(scenes):
-    return {i: body(i) for s in scenes for i in [s["icon"], *(x["icon"] for x in s["items"])] if i}
+    return {i: body(i) for s in scenes for i in [s.get("icon"), *(x["icon"] for x in [*s["items"], *s.get("beats", [])])] if i}
 
 
 def gallery():

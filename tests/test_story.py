@@ -1,0 +1,108 @@
+"""Kiểu kể chuyện người que: chuẩn hoá kịch bản, vẽ mọi bối cảnh, tiếng động."""
+import json, sys, unittest
+from pathlib import Path
+from unittest.mock import patch
+import numpy as np
+sys.path[:0] = [str(Path(__file__).parent.parent), str(Path(__file__).parent)]
+import art, sound, writer
+import test_stage
+from writer import ACTIONS, FACES, LIGHTS, LOOKS, PLACES, SHIRTS, WEATHERS, clean
+
+CAST = [{"name": k, "look": k, "shirt": s} for k, s in zip(LOOKS, SHIRTS)]
+
+
+def beat(who, do="dung", pos=3, line=1, **more):
+    return {"who": who, "line": line, "do": do, "pos": pos, "mood": "thuong", "talk": False, "icon": "", **more}
+
+
+def story(scenes):
+    p = {**clean({"cast": CAST, "scenes": scenes}, "nguoi_que"), "style": "nguoi_que", "lang": "vi", "theme": "vang", "host": "nu"}
+    return {**p, "art": art.used(p["scenes"])}
+
+
+def every():
+    """Mỗi bối cảnh một cảnh, xoay vòng hết nhân vật, việc, nét mặt, giờ và thời tiết."""
+    people, does, moods, item = list(LOOKS), list(ACTIONS), list(FACES), {"label": "Một nhãn rất dài để thử xem chữ có tràn không", "value": 12500.5, "suffix": "triệu đồng", "icon": "💰", "line": 1}
+    return story([{"place": p, "light": list(LIGHTS)[i % 3], "weather": list(WEATHERS)[i // 3 % 3], "heading": "Tiêu đề khá dài của khung chữ này" if i % 2 else "", "items": [item] * (i % 5),
+                   "source": "một nguồn dài", "lines": ["Câu đầu tiên của cảnh này khá là dài để phụ đề phải xuống dòng.", "Câu hai."],
+                   "beats": [beat(people[(i + k) % 7], does[(i + k * 5 + line) % 12], 1 + k * 2, line, mood=moods[(i + k) % 6], talk=k == 0, icon="☕" if k else "") for line in (1, 2) for k in range(3)]}
+                  for i, p in enumerate(PLACES)])
+
+
+TIMING = {"starts": [.5, 3.5], "ends": [3.2, 5], "frames": 180, "mouth": [.5] * 90}
+
+
+class Library(unittest.TestCase):
+    def test_every_character_reaches_the_stage(self):
+        p = every()
+        self.assertEqual({b["who"] for s in p["scenes"] for b in s["beats"]}, set(LOOKS))
+        self.assertEqual({b["do"] for s in p["scenes"] for b in s["beats"]}, set(ACTIONS))
+
+
+class Script(unittest.TestCase):
+    def test_clean_repairs_the_acting(self):
+        s = clean({"cast": [{"name": "Nam", "look": "khủng long"}, {"name": "Nam"}, {"name": "Lan", "look": "nu", "shirt": "do"}],
+                   "scenes": [{"place": "mặt trăng", "lines": ["a", "b"], "beats": [beat("Lan", pos=9, line=7), beat("Nam", "di_bo", 5), beat("Ai đó")]}]}, "nguoi_que")
+        self.assertEqual(s["cast"], [{"name": "Nam", "look": "nam", "shirt": "xanh"}, {"name": "Lan", "look": "nu", "shirt": "do"}])
+        scene = s["scenes"][0]
+        self.assertEqual((scene["place"], scene["light"], scene["weather"]), ("trong", "ngay", "tanh"))
+        self.assertEqual([(b["who"], b["do"], b["pos"], b["line"]) for b in scene["beats"]], [("Nam", "dung", 5, 1), ("Lan", "dung", 4, 2)])
+
+    def test_nobody_enters_twice(self):
+        s = story([{"place": "pho", "lines": ["a"], "beats": [beat("nam", "vao"), beat("nam", "vao", 2), beat("nam", "ra"), beat("nam", "vao")]}])
+        self.assertEqual([b["do"] for b in s["scenes"][0]["beats"]], ["vao", "dung", "ra", "vao"])
+
+    def test_writer_asks_for_a_story(self):
+        raw = {"cast": CAST[:1], "scenes": [{"place": "pho", "lines": ["a"], "beats": [beat("nam")]}]}
+        with patch.object(writer, "_claude", return_value=raw) as ask:
+            self.assertEqual(writer.write("nội dung", {}, style="nguoi_que")["scenes"][0]["beats"][0]["who"], "nam")
+        self.assertEqual(ask.call_args.args[3], writer.STORY)
+        for name in [*PLACES, *ACTIONS, *LOOKS, *WEATHERS]:
+            self.assertIn(name, ask.call_args.args[0])
+
+
+class Sound(unittest.TestCase):
+    def test_sounds_follow_the_acting(self):
+        p = story([{"place": "pho", "light": "dem", "weather": "mua", "lines": ["a", "b"], "beats": [beat("nam", "vao"), beat("nam", "giat_minh", 3, 2)]}])
+        got = sound.track(p, [TIMING], "ngang", 6 * sound.SR)
+        self.assertEqual(len(got), 6 * sound.SR)
+        level = lambda a, b: float(np.sqrt(np.mean(got[int(a * sound.SR):int(b * sound.SR)] ** 2)))
+        self.assertGreater(level(3.4, 3.9), 1.5 * level(4.8, 5.4))
+        self.assertLess(np.abs(got).max(), .5)
+
+    def test_quiet_scene_has_no_sound(self):
+        p = story([{"place": "nha", "lines": ["a", "b"], "beats": [beat("nam")]}])
+        self.assertEqual(float(np.abs(sound.track(p, [TIMING], "doc", 1000)).max()), 0)
+
+    def test_every_sound_the_stage_asks_for_exists(self):
+        for fmt in ("ngang", "doc"):
+            p = every()
+            sound.track(p, [TIMING] * len(p["scenes"]), fmt, 100)
+
+
+class Picture(test_stage.Stage):
+    """Mượn trình duyệt của test_stage."""
+    def test_every_place_draws(self):
+        wrong = []
+        self.page.on("pageerror", lambda e: wrong.append(str(e)))
+        p = every()
+        self.page.evaluate("a => Stage.ready(a)", p["art"])
+        got = self.page.evaluate("""([p, tm]) => {
+          const flat = c => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4004) s.add(d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4); return s.size; };
+          return ["ngang", "doc"].flatMap(f => p.scenes.map((s, i) => { const x = Stage.scene(p, i, f, tm); return [0, 2, 4, 5.9].map(t => { x.draw(t); return flat(x.svg); }); }));
+        }""", [p, TIMING])
+        self.assertEqual(wrong, [])
+        self.assertGreater(min(min(x) for x in got), 12)
+
+    def test_a_frame_depends_only_on_its_time(self):
+        p = every()
+        same = self.page.evaluate("""([p, tm]) => { const f = Stage.film(p, p.scenes.map(() => tm), "ngang"); f.draw(20); const a = f.svg.toDataURL(); f.draw(3); f.draw(20); return a === f.svg.toDataURL(); }""", [p, TIMING])
+        self.assertTrue(same)
+
+
+for name in dir(test_stage.Stage):   # chỉ mượn trình duyệt, không chạy lại các test của kiểu sơ đồ
+    if name.startswith("test_"):
+        setattr(Picture, name, None)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,6 +2,11 @@
 
 Dán nội dung, chọn nơi đăng (YouTube, Shorts, TikTok), AI chia cảnh và viết lời đọc, xem và sửa, rồi xuất video 16:9, 9:16 hoặc cả hai, có giọng đọc, hình minh hoạ và nhân vật dẫn chuyện. Chạy trên CPU.
 
+Có hai kiểu video:
+
+- **Sơ đồ động**: chữ, số liệu, biểu đồ, hình minh hoạ và nhân vật dẫn chuyện.
+- **Kể chuyện người que**: người que vẽ tay diễn lại câu chuyện trong các bối cảnh, có thời tiết và tiếng động. AI chọn nhân vật, bối cảnh và hành động theo từng câu, sửa được trên trang.
+
 ## Chạy
 
     .venv/bin/python app.py
@@ -27,7 +32,8 @@ Cần `ffmpeg`, Node 22 trở lên và Google Chrome. Giọng Việt (VieNeu-TTS
 
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
-- `stage/`: vẽ các cảnh và nhân vật bằng SVG, dùng chung cho trang sửa và video.
+- `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
+- `sound.py`: tổng hợp tiếng động cho kiểu người que.
 - `art.py`: tìm hình minh hoạ theo emoji, thêm vài hình tự vẽ.
 - `render.py`: quay `stage/` thành video bằng HyperFrames, ghép tiếng.
 - `app.py`, `static/`: máy chủ và giao diện.

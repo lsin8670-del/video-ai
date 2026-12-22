@@ -12,7 +12,7 @@ PAGE = """<!doctype html><meta charset="utf-8"><style>
 @font-face { font-family: BVP; src: url(/fonts/Medium.ttf); font-weight: 500; }
 @font-face { font-family: BVP; src: url(/fonts/Bold.ttf); font-weight: 700; }
 @font-face { font-family: BVP; src: url(/fonts/ExtraBold.ttf); font-weight: 800; }
-body { margin: 0; } svg { display: block; }</style><script src="/stage/host.js"></script><script src="/stage/stage.js"></script>"""
+body { margin: 0; } svg { display: block; }</style><script src="/stage/host.js"></script><script src="/stage/stage.js"></script><script src="/stage/story.js"></script>"""
 # Khung của từng dòng chữ và từng hình đang hiện, theo toạ độ video.
 MEASURE = """([project, fmt]) => {
   const { svg } = Stage.scene(project, 1, fmt);

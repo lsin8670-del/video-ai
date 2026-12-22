@@ -26,7 +26,7 @@ DATA = Path(os.environ.get("VIDEO_TOOL_DATA", ROOT / "data"))
 PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu"}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": []}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 
 
@@ -50,7 +50,7 @@ def folder(pid):
 
 def load(pid):
     p = {**OLD, **json.loads((folder(pid) / "project.json").read_text())}
-    p["scenes"] = writer.clean(p)["scenes"]  # kịch bản cũ chưa có hình và nét mặt
+    p["scenes"] = writer.clean(p, p["style"])["scenes"]  # kịch bản cũ chưa có hình và nét mặt
     return p
 
 
@@ -66,7 +66,9 @@ def save(p):
 
 
 def digest(p):
-    return hashlib.sha256(json.dumps([p["scenes"], p["say"], p["theme"], p["lang"], p["voice"], p["host"]], sort_keys=True).encode()).hexdigest()
+    look = [p["style"], p["cast"]] if p["style"] == "nguoi_que" else [p["theme"], p["host"]]
+    parts = [p["scenes"], p["say"], look[0], p["lang"], p["voice"], look[1]]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
 def settings():
@@ -115,6 +117,7 @@ Host = Literal["nu", "nam", "khong"]
 
 
 class NewProject(BaseModel):
+    style: Literal["so_do", "nguoi_que"] = "so_do"
     voice: Voice = voice.DEFAULT
     platform: Platform = "youtube"
     formats: Formats = ["ngang"]
@@ -136,6 +139,7 @@ class Edit(BaseModel):
     description: str = ""
     tags: list[str] = []
     say: list[dict] = []
+    cast: list[dict] = []
     scenes: list[dict] = Field(min_length=1)
     theme: str = Field("vang", pattern="^(vang|xanh|la|cam)$")
 
@@ -153,7 +157,7 @@ class Settings(BaseModel):
 def compose(pid):
     def work(job):
         p = load(pid)
-        script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"])
+        script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"])
         p.update(script)
         save(p)
     start(pid, "write", "AI đang viết kịch bản", work)
@@ -174,7 +178,7 @@ def create(body: NewProject):
     if body.platform == "shorts" and body.length == "dai":
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "lang": body.lang, "length": body.length,
-         "theme": body.theme, "voice": body.voice, "platform": body.platform, "host": body.host,
+         "theme": body.theme, "voice": body.voice, "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
          "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}}
     (DATA / p["id"]).mkdir(parents=True)
     save(p)
@@ -190,10 +194,11 @@ def read(pid: str):
 @app.put("/api/projects/{pid}")
 def edit(pid: str, body: Edit):
     busy(pid)
-    script = writer.clean(body.model_dump())
+    old = load(pid)
+    script = writer.clean(body.model_dump(), old["style"])
     if not script["scenes"]:
         raise HTTPException(422, "Cần ít nhất một cảnh có lời đọc.")
-    p = {**load(pid), **script, "theme": body.theme, "voice": body.voice, "platform": body.platform, "formats": body.formats, "host": body.host}
+    p = {**old, **script, "theme": body.theme, "voice": body.voice, "platform": body.platform, "formats": body.formats, "host": body.host}
     save(p)
     return view(p)
 

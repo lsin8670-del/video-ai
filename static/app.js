@@ -1,6 +1,15 @@
 const KINDS = { tieu_de: "Chữ lớn", so_lon: "Một con số", cot: "Biểu đồ cột", phan_tram: "Tỷ lệ phần trăm", danh_sach: "Danh sách", so_sanh: "So sánh hai bên", quy_trinh: "Các bước", minh_hoa: "Hình minh hoạ" };
 const HOSTS = { nu: "Nữ", nam: "Nam", khong: "Không có" };
 const MOODS = { binh_thuong: "Bình thường", vui: "Vui, vẫy tay", chi: "Chỉ tay", lo: "Lo lắng", nghi: "Suy nghĩ", bat_ngo: "Bất ngờ", khong: "Ẩn ở khổ ngang" };
+const STYLES = { so_do: "Sơ đồ động", nguoi_que: "Kể chuyện người que" };
+const PLACES = { pho: "Đường phố", lang_que: "Làng quê", cho: "Chợ", nha: "Phòng khách", phong_ngu: "Phòng ngủ", lop_hoc: "Lớp học, phòng họp", van_phong: "Văn phòng", phong_may: "Phòng máy chủ", quan_ca_phe: "Quán cà phê", benh_vien: "Bệnh viện", nha_may: "Nhà máy", biet_thu: "Trước nhà cũ", trong: "Nền trống" };
+const LIGHTS = { ngay: "Ban ngày", chieu: "Chiều tà", dem: "Ban đêm" };
+const WEATHERS = { tanh: "Trời tạnh", mua: "Mưa", giong: "Mưa giông" };
+const LOOKS = { nam: "Nam", nu: "Nữ", be_trai: "Bé trai", be_gai: "Bé gái", ong: "Ông già", ba: "Bà già", ma: "Hồn ma" };
+const SHIRTS = { xanh: "Xanh dương", do: "Đỏ", la: "Xanh lá", vang: "Vàng", tim: "Tím", ngoc: "Xanh ngọc", trang: "Trắng", den: "Đen" };
+const ACTIONS = { vao: "Đi vào", ra: "Đi ra", dung: "Đứng, đi tới chỗ", di_bo: "Đi bộ", chi: "Chỉ tay", vay: "Vẫy tay", ngoi: "Ngồi", nghi: "Suy nghĩ", om_dau: "Ôm đầu", nhay: "Nhảy mừng", giat_minh: "Giật mình", nga: "Ngã xuống" };
+const FACES = { thuong: "Thường", vui: "Vui", lo: "Lo", buon: "Buồn", gian: "Giận", bat_ngo: "Bất ngờ" };
+const SPOTS = { 1: "Mép trái", 2: "Trái", 3: "Giữa", 4: "Phải", 5: "Mép phải" };
 const LANGS = { vi: "Tiếng Việt", en: "Tiếng Anh" };
 const PLATFORMS = { youtube: "YouTube", tiktok: "TikTok", shorts: "YouTube Shorts", ca_hai: "YouTube và TikTok" };
 const SHAPES = { ngang: "Ngang 16:9", doc: "Dọc 9:16", "ngang,doc": "Cả ngang và dọc" };
@@ -116,18 +125,22 @@ async function home() {
     length.querySelector("[value=dai]").disabled = platform.value === "shorts";
   }), shape = select(SHAPES, "ngang"), tone = select(TONES, "gan_gui"), host = select(HOSTS, localStorage.host || "nu", () => localStorage.host = host.value);
   lang.addEventListener("change", () => reader.node.hidden = lang.value !== "vi");
+  const color = field("Màu", theme), guide = field("Nhân vật dẫn chuyện", host);
+  const style = select(STYLES, localStorage.style || "so_do", () => { localStorage.style = style.value; styled(); });
+  const styled = () => { color.hidden = guide.hidden = style.value === "nguoi_que"; if (style.value === "nguoi_que") tone.value = "ke_chuyen"; };
+  styled();
   const go = el("button", { className: "main", onclick: guard(async () => {
     if (text.value.trim().length < 20) { text.focus(); throw new Error("Nội dung cần ít nhất 20 ký tự."); }
     go.disabled = true;
     try {
-      const p = await api("/projects", "POST", { content: text.value, lang: lang.value, length: length.value, theme: theme.value, voice: reader.pick.value, platform: platform.value, formats: shape.value.split(","), tone: tone.value, host: host.value });
+      const p = await api("/projects", "POST", { style: style.value, content: text.value, lang: lang.value, length: length.value, theme: theme.value, voice: reader.pick.value, platform: platform.value, formats: shape.value.split(","), tone: tone.value, host: host.value });
       sessionStorage.removeItem("draft");
       location.hash = p.id;
     } finally { go.disabled = false; }
   }) }, "Viết kịch bản");
   main.replaceChildren(el("section", { className: "new" },
     el("h1", {}, el("label", { htmlFor: "content", style: "font:inherit" }, "Đưa nội dung, nhận video")), text,
-    el("div", { className: "options" }, field("Đăng ở", platform), field("Khổ video", shape), field("Độ dài", length), field("Ngôn ngữ", lang), field("Giọng văn", tone), field("Màu", theme), field("Nhân vật dẫn chuyện", host), reader.node, go)));
+    el("div", { className: "options" }, field("Kiểu video", style), field("Đăng ở", platform), field("Khổ video", shape), field("Độ dài", length), field("Ngôn ngữ", lang), field("Giọng văn", tone), color, guide, reader.node, go)));
   const items = await api("/projects");
   if (location.hash.length > 1) return;
   if (items.length) main.append(el("section", { className: "section" }, el("h2", {}, "Video đã tạo"), el("ul", { className: "projects" }, items.map(p => el("li", {},
@@ -140,7 +153,7 @@ async function home() {
     }) }, "Xoá"))))));
 }
 
-const payload = () => ({ title: project.title, description: project.description, tags: project.tags, say: project.say, scenes: project.scenes, theme: project.theme, voice: project.voice, platform: project.platform, formats: project.formats, host: project.host, caption: project.caption });
+const payload = () => ({ title: project.title, description: project.description, tags: project.tags, say: project.say, cast: project.cast, scenes: project.scenes, theme: project.theme, voice: project.voice, platform: project.platform, formats: project.formats, host: project.host, caption: project.caption });
 const running = () => project.job?.state === "running";
 
 function changed(structure) {
@@ -190,7 +203,53 @@ function itemRow(scene, item) {
     el("td", {}, el("button", { className: "plain", title: "Bỏ dòng này", "aria-label": "Bỏ dòng này", onclick: () => { scene.items.splice(scene.items.indexOf(item), 1); changed(true); } }, "×")));
 }
 
+/* Bảng nhân vật của cả video. */
+function castTable() {
+  const rows = project.cast.map((c, i) => el("tr", {},
+    el("td", {}, el("input", { value: c.name, "aria-label": "Tên nhân vật", maxLength: 30, onchange: e => {
+      const name = e.target.value.trim();
+      if (!name || project.cast.some(x => x !== c && x.name === name)) { e.target.value = c.name; toast("Tên nhân vật không được trống hoặc trùng nhau."); return; }
+      project.scenes.forEach(s => s.beats.forEach(b => { if (b.who === c.name) b.who = name; }));
+      c.name = name; changed(true);
+    } })),
+    el("td", {}, el("select", { "aria-label": "Dáng người của " + c.name, onchange: e => { c.look = e.target.value; changed(true); } }, Object.entries(LOOKS).map(([k, v]) => el("option", { value: k, selected: k === c.look }, v)))),
+    el("td", {}, el("select", { "aria-label": "Màu áo của " + c.name, onchange: e => { c.shirt = e.target.value; changed(true); } }, Object.entries(SHIRTS).map(([k, v]) => el("option", { value: k, selected: k === c.shirt }, v)))),
+    el("td", {}, el("button", { className: "plain", title: "Bỏ nhân vật này", "aria-label": "Bỏ nhân vật " + c.name, onclick: () => {
+      if (!confirm(`Bỏ ${c.name} khỏi mọi cảnh?`)) return;
+      project.cast.splice(i, 1); project.scenes.forEach(s => s.beats = s.beats.filter(b => b.who !== c.name)); changed(true);
+    } }, "×"))));
+  return el("section", { className: "cast" }, el("h2", {}, "Nhân vật"),
+    rows.length ? el("table", { className: "items people" }, el("thead", {}, el("tr", {}, ["Tên", "Dáng người", "Màu áo", ""].map(h => el("th", {}, h)))), el("tbody", {}, rows)) : null,
+    project.cast.length < 8 ? el("button", { className: "outline", onclick: () => {
+      let n = project.cast.length + 1; while (project.cast.some(x => x.name === "Nhân vật " + n)) n++;
+      project.cast.push({ name: "Nhân vật " + n, look: "nam", shirt: Object.keys(SHIRTS)[n % 6] }); changed(true);
+    } }, "Thêm nhân vật") : null);
+}
+
+function beatRow(scene, beat) {
+  const pick = (name, options, k, f = v => v) => el("td", {}, el("select", { "aria-label": name, onchange: e => { beat[k] = f(e.target.value); changed(true); } }, Object.entries(options).map(([v, label]) => el("option", { value: v, selected: v === String(beat[k]) }, label))));
+  return el("tr", {},
+    pick("Ai", Object.fromEntries(project.cast.map(c => [c.name, c.name])), "who"),
+    pick("Từ câu", Object.fromEntries(scene.lines.map((_, i) => [i + 1, "Câu " + (i + 1)])), "line", Number),
+    pick("Làm gì", ACTIONS, "do"), pick("Ở đâu", SPOTS, "pos", Number), pick("Nét mặt", FACES, "mood"),
+    el("td", { className: "t" }, el("input", { type: "checkbox", checked: beat.talk, "aria-label": "Đang nói", onchange: e => { beat.talk = e.target.checked; changed(true); } })),
+    el("td", { className: "p" }, pictureButton(beat, "Vật cầm trên tay của " + beat.who, false, () => changed())),
+    el("td", {}, el("button", { className: "plain", title: "Bỏ việc này", "aria-label": "Bỏ việc này", onclick: () => { scene.beats.splice(scene.beats.indexOf(beat), 1); changed(true); } }, "×")));
+}
+
+/* Các ô chỉ có ở kiểu người que. */
+function acting(scene) {
+  const pick = (label, options, k) => field(label, select(options, scene[k], e => { scene[k] = e.target.value; changed(true); }));
+  return [el("div", { className: "three" }, pick("Bối cảnh", PLACES, "place"), pick("Lúc", LIGHTS, "light"), pick("Thời tiết", WEATHERS, "weather")),
+    scene.beats.length ? el("table", { className: "items beats" }, el("thead", {}, el("tr", {}, ["Ai", "Từ câu", "Làm gì", "Ở đâu", "Nét mặt", "Nói", "Cầm", ""].map(h => el("th", {}, h)))), el("tbody", {}, scene.beats.map(b => beatRow(scene, b)))) : null,
+    project.cast.length && scene.beats.length < 16 ? el("div", {}, el("button", { className: "outline", onclick: () => {
+      const last = scene.beats[scene.beats.length - 1];
+      scene.beats.push({ who: last?.who || project.cast[0].name, line: scene.lines.length, do: "dung", pos: last?.pos || 3, mood: "thuong", talk: false, icon: "" }); changed(true);
+    } }, "Thêm hành động")) : null];
+}
+
 function sceneRow(scene, i) {
+  const story = project.style === "nguoi_que";
   const move = d => () => { const s = project.scenes; [s[i], s[i + d]] = [s[i + d], s[i]]; changed(true); };
   const lines = el("textarea", { value: scene.lines.join("\n"), rows: Math.max(scene.lines.length + 1, 3), oninput: () => {
     const next = lines.value.split("\n").map(x => x.trim()).filter(Boolean);
@@ -203,7 +262,7 @@ function sceneRow(scene, i) {
     shown = Stage.scene(project, i, view, timing);
     picture.replaceChildren(shown.svg);
     picture.setAttribute("aria-label", `Hình cảnh ${i + 1}: ${scene.heading}`);
-    note.hidden = view === "doc" || Stage.hasHost(project, i, false) || ["tieu_de", "so_lon"].includes(scene.kind) || (project.host === "khong" && !scene.icon);
+    note.hidden = story || view === "doc" || Stage.hasHost(project, i, false) || ["tieu_de", "so_lon"].includes(scene.kind) || (project.host === "khong" && !scene.icon);
   };
   const play = player("Nghe thử", "plain", async () => {
     await saved();
@@ -226,16 +285,17 @@ function sceneRow(scene, i) {
         el("button", { className: "plain", disabled: i === project.scenes.length - 1, onclick: move(1) }, "Xuống"),
         el("button", { className: "plain danger", disabled: project.scenes.length < 2, onclick: () => { if (confirm(`Xoá cảnh ${i + 1}?`)) { project.scenes.splice(i, 1); changed(true); } } }, "Xoá"))),
     el("div", { className: "fields" },
-      el("div", { className: "two" }, field(`Cảnh ${i + 1}: chữ tiêu đề`, el("input", { value: scene.heading, oninput: e => { scene.heading = e.target.value; changed(); } })),
-        field("Kiểu hình", select(KINDS, scene.kind, e => { scene.kind = e.target.value; changed(); }))),
-      el("div", { className: "looks" }, el("div", {}, el("span", { className: "name" }, "Hình của cảnh"), pictureButton(scene, `Hình của cảnh ${i + 1}`, true, () => changed())),
+      el("div", { className: story ? "" : "two" }, field(story ? `Cảnh ${i + 1}: chữ trên khung (để trống nếu không cần)` : `Cảnh ${i + 1}: chữ tiêu đề`, el("input", { value: scene.heading, oninput: e => { scene.heading = e.target.value; changed(); } })),
+        story ? null : field("Kiểu hình", select(KINDS, scene.kind, e => { scene.kind = e.target.value; changed(); }))),
+      story ? null : el("div", { className: "looks" }, el("div", {}, el("span", { className: "name" }, "Hình của cảnh"), pictureButton(scene, `Hình của cảnh ${i + 1}`, true, () => changed())),
         project.host === "khong" ? null : field("Nét mặt nhân vật", select(MOODS, scene.mood, e => { scene.mood = e.target.value; changed(); }))),
       note,
       field("Lời đọc, mỗi dòng một câu", lines),
+      ...(story ? acting(scene) : []),
       el("p", { className: "warn", hidden: !found.length, style: "margin:0" }, `Số không thấy trong nội dung gốc: ${found.join(", ")}. Hãy kiểm tra lại.`),
       scene.items.length ? el("table", { className: "items" }, el("thead", {}, el("tr", {}, ["Hình", "Chữ trên hình", "Số", "Đơn vị", "Ghi chú", "Hiện ở", ""].map(h => el("th", {}, h)))),
         el("tbody", {}, scene.items.map(it => itemRow(scene, it)))) : null,
-      el("div", { className: "row" }, scene.items.length < 5 ? el("button", { className: "outline", onclick: () => { scene.items.push({ label: "Ý mới", value: null, suffix: "", note: "", icon: "", line: 1 }); changed(true); } }, "Thêm ý") : null,
+      el("div", { className: "row" }, scene.items.length < (story ? 4 : 5) ? el("button", { className: "outline", onclick: () => { scene.items.push({ label: "Ý mới", value: null, suffix: "", note: "", icon: "", line: 1 }); changed(true); } }, story ? "Thêm ý vào khung" : "Thêm ý") : null,
         el("input", { className: "grow", value: scene.source, "aria-label": "Nguồn", placeholder: "Nguồn số liệu (không bắt buộc)", oninput: e => { scene.source = e.target.value; changed(); } }))));
   row.paint = paint;
   return row;
@@ -298,7 +358,16 @@ function dock() {
       draw(); scrollTo({ top: 0 }); watch();
     } finally { go.disabled = false; }
   }) }, "Làm video");
-  return el("div", { className: "dock" }, el("div", {}, boxes, el("span", { className: "grow" }), el("button", { className: "plain", onclick: guard(rewrite) }, "Viết lại kịch bản"), go));
+  const other = project.style === "nguoi_que" ? "so_do" : "nguoi_que";
+  const twin = el("button", { className: "plain", title: "Tạo video mới từ cùng nội dung, video này giữ nguyên", onclick: guard(async () => {
+    twin.disabled = true;
+    try {
+      await saved();
+      const { content, lang, length, theme, voice, platform, formats, tone, host } = project;
+      location.hash = (await api("/projects", "POST", { style: other, content, lang, length, theme, voice, platform, formats, tone: other === "nguoi_que" ? "ke_chuyen" : tone, host })).id;
+    } finally { twin.disabled = false; }
+  }) }, "Làm bản " + STYLES[other].toLowerCase());
+  return el("div", { className: "dock" }, el("div", {}, boxes, el("span", { className: "grow" }), el("button", { className: "plain", onclick: guard(rewrite) }, "Viết lại kịch bản"), twin, go));
 }
 
 function draw() {
@@ -308,9 +377,10 @@ function draw() {
     ready ? field("Tên video", el("input", { value: project.title, style: "font-weight:700;font-size:20px", oninput: e => { project.title = e.target.value; changed(); } })) : el("h1", {}, project.title || "Video mới"),
     status(), results(),
     ready && project.lang === "vi" ? el("div", { style: "margin-top:18px;max-width:560px" }, speaker(project.voice, v => { project.voice = v; changed(); }).node) : null,
+    ready && project.style === "nguoi_que" ? castTable() : null,
     ready ? el("div", { className: "row", style: "margin:22px 0 18px" }, el("h2", { className: "grow" }, `Kịch bản, ${project.scenes.length} cảnh`),
-      el("label", { style: "width:150px" }, "Nhân vật", select(HOSTS, project.host, e => { project.host = e.target.value; changed(true); })),
-      el("label", { style: "width:150px" }, "Màu", select(THEMES, project.theme, e => { project.theme = e.target.value; changed(); })),
+      project.style === "nguoi_que" ? null : el("label", { style: "width:150px" }, "Nhân vật", select(HOSTS, project.host, e => { project.host = e.target.value; changed(true); })),
+      project.style === "nguoi_que" ? null : el("label", { style: "width:150px" }, "Màu", select(THEMES, project.theme, e => { project.theme = e.target.value; changed(); })),
       el("label", { style: "width:190px" }, "Xem hình theo khổ", select(FORMATS, view, e => { view = e.target.value; draw(); }))) : null,
     ...(ready ? project.scenes.map(sceneRow) : []), ...(ready ? [...details(), dock()] : []),
   ].flat().filter(Boolean));

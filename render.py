@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 import art
+import sound
 import voice
 from voice import SR
 
@@ -59,14 +60,14 @@ def draw(project, timings, fmt, work, progress):
     for k, v in {"W": w, "H": h, "SECONDS": seconds}.items():
         html = html.replace("{{" + k + "}}", str(v))
     (page / "index.html").write_text(html)
-    film = {"project": {**{k: project[k] for k in ("scenes", "theme", "lang", "host")}, "art": art.used(project["scenes"])}, "timings": timings, "fmt": fmt}
+    film = {"project": {**{k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")}, "art": art.used(project["scenes"])}, "timings": timings, "fmt": fmt}
     (page / "data.js").write_text("window.VIDEO = " + json.dumps(film) + ";")  # json chỉ có ASCII, nằm trong file .js riêng nên không thành thẻ HTML
     env = {k: os.environ[k] for k in ("PATH", "HOME") if k in os.environ}
     env.update({k: "1" for k in ("HYPERFRAMES_NO_TELEMETRY", "HYPERFRAMES_NO_UPDATE_CHECK", "HYPERFRAMES_SKIP_SKILLS", "DO_NOT_TRACK")})
     env["HYPERFRAMES_HISTORY_ROOT"] = str(work / "lich-su")  # để bản lưu nội dung bị xoá cùng thư mục tạm
     log = deque(maxlen=60)
     # Nhóm tiến trình riêng để khi lỗi thì dừng được cả Chrome do node mở.
-    p = subprocess.Popen(["node", str(ROOT / "node_modules/hyperframes/bin/hyperframes.mjs"), "render", str(page), "-o", str(out), "-f", str(FPS), "--crf", "17"],
+    p = subprocess.Popen(["node", str(ROOT / "node_modules/hyperframes/bin/hyperframes.mjs"), "render", str(page), "-o", str(out), "-f", str(FPS), "--crf", "22" if project["style"] == "nguoi_que" else "17"],  # hạt nhiễu của kiểu người que rất tốn dung lượng
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env, cwd=page, start_new_session=True)
     try:
         for line in p.stdout:
@@ -123,14 +124,19 @@ def build(project, folder, formats, progress):
             clip, timing = scene_audio(project, i, folder)
             clips.append(clip); timings.append(timing)
         voice.release()
-        voice.save(work / "voice.wav", np.concatenate(clips))
-        level = loudness(work / "voice.wav")
+        speech, tracks = np.concatenate(clips), {}
+        for f in formats:
+            told = project["style"] == "nguoi_que"
+            tracks[f] = work / f"tieng-{f if told else 'chung'}.wav"
+            if not tracks[f].exists():
+                voice.save(tracks[f], speech + sound.track(project, timings, f, len(speech)) if told else speech)
+        levels = {t: loudness(t) for t in set(tracks.values())}
         part = (0.97 - VOICE) / len(formats)
         for n, f in enumerate(formats):
             picture = draw(project, timings, f, work, lambda x: progress(VOICE + part * (n + x), "Đang vẽ hình"))
             tmp = work / f"{f}-xong.mp4"
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(picture), "-i", str(work / "voice.wav"), "-map", "0:v:0", "-map", "1:a:0",
-                            "-c:v", "copy", "-af", level, "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(picture), "-i", str(tracks[f]), "-map", "0:v:0", "-map", "1:a:0",
+                            "-c:v", "copy", "-af", levels[tracks[f]], "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
                             "-movflags", "+faststart", str(tmp)], check=True)
             tmp.replace(folder / f"{f}.mp4")
         (folder / "phu-de.srt").write_text(srt(project, timings))
