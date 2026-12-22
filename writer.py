@@ -35,7 +35,6 @@ PLATFORMS = {
     "youtube": "YouTube, người xem chủ động tìm hiểu nên được giải thích đủ ý, có mạch dẫn dắt",
     "tiktok": "TikTok, người xem lướt rất nhanh: câu đầu tối đa 10 từ và gây tò mò, câu ngắn, mỗi cảnh một ý",
     "shorts": "YouTube Shorts, người xem lướt rất nhanh: câu đầu tối đa 10 từ và gây tò mò, câu ngắn, mỗi cảnh một ý, cả video dưới 3 phút",
-    "ca_hai": "cả YouTube và TikTok: câu đầu tối đa 10 từ và gây tò mò, sau đó giải thích gọn, đủ ý",
 }
 TONES = {
     "gan_gui": "gần gũi, như đang nói chuyện với một người bạn",

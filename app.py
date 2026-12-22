@@ -23,6 +23,7 @@ import art
 import render
 import shorts
 import stats
+import tiktok
 import voice
 import writer
 import youtube
@@ -61,6 +62,8 @@ def folder(pid):
 
 def load(pid):
     p = {**OLD, **json.loads((folder(pid) / "project.json").read_text())}
+    if p["platform"] == "ca_hai":  # lựa chọn cũ, nay YouTube và TikTok tách riêng
+        p["platform"] = "youtube"
     fresh = writer.clean(p, p["style"])
     p["voice"] = voice.fit(p["voice"], p["lang"])
     p["scenes"], p["cast"] = fresh["scenes"], fresh["cast"]  # kịch bản cũ chưa có hình và nét mặt
@@ -164,6 +167,11 @@ def view(p):
             "job": job, "art": art.used(p["scenes"]), "warnings": [writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
 
 
+def job_of(pid):
+    """Đọc trước khi đọc file: thấy việc đã xong thì file chắc chắn đã có kết quả."""
+    return dict(jobs[pid]) if pid in jobs else None
+
+
 def busy(pid):
     if jobs.get(pid, {}).get("state") == "running":
         raise HTTPException(409, "Video này đang được xử lý. Hãy chờ xong rồi thử lại.")
@@ -192,7 +200,7 @@ def known_voice(name):
 
 
 Voice = Annotated[str, AfterValidator(known_voice)]
-Platform = Literal["youtube", "tiktok", "shorts", "ca_hai"]
+Platform = Literal["youtube", "tiktok", "shorts"]
 Formats = Annotated[list[Literal["ngang", "doc"]], Field(min_length=1, max_length=2)]
 Host = Literal["nu", "nam", "khong"]
 Lang, Length = Literal["vi", "en"], Literal["ngan", "vua", "dai", "p10", "p20"]
@@ -273,11 +281,18 @@ class Settings(BaseModel):
     model: str = Field("", max_length=100)
 
 
+def topic_of(p):
+    """Chủ đề của kênh YouTube hoặc tài khoản TikTok mà video này làm cho."""
+    if p["platform"] == "tiktok":
+        return next((a["topic"] for a in tiktok_file()["accounts"] if a["id"] == p["channel"]), "")
+    return youtube_file()["plans"].get(p["channel"], {}).get("topic", "")
+
+
 def compose(pid):
     def work(job):
         p = load(pid)
         script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"],
-                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], youtube_file()["plans"].get(p["channel"], {}).get("topic", ""))
+                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], topic_of(p))
         p.update(script)
         save(p)
     start(pid, "write", "AI đang viết kịch bản", work)
@@ -310,7 +325,8 @@ def create(body: NewProject):
 
 @app.get("/api/projects/{pid}")
 def read(pid: str):
-    return view(load(pid))
+    job = job_of(pid)
+    return {**view(load(pid)), "job": job}
 
 
 @app.put("/api/projects/{pid}")
@@ -343,7 +359,7 @@ def translate(pid: str):
     y = youtube_file()
     plans = {c["id"]: y["plans"][c["id"]] for c in y["channels"] if y["plans"].get(c["id"], {}).get("topic")}
     same = [c for c, plan in plans.items() if plan["lang"] == lang]
-    channel = old["channel"] if old["channel"] in same else same[0] if len(same) == 1 else ""
+    channel = "" if old["platform"] == "tiktok" else old["channel"] if old["channel"] in same else same[0] if len(same) == 1 else ""
     p = {**old, "id": secrets.token_hex(6), "created": time.time(), "lang": lang, "channel": channel, "voice": voice.fit(plans[channel]["voice"] if channel else "", lang),
          "title": "", "description": "", "caption": "", "tags": [], "say": [], "cast": [], "scenes": [], "videos": {}, "posts": []}
     (DATA / p["id"]).mkdir(parents=True)
@@ -388,7 +404,7 @@ def youtube_file():
 def channel_of(cid):
     found = next((c for c in youtube_file()["channels"] if c["id"] == cid), None)
     if not found:
-        raise HTTPException(404, "Kênh này chưa được nối. Vào Kênh YouTube để nối.")
+        raise HTTPException(404, "Kênh này chưa được nối. Vào mục YouTube để nối.")
     return found
 
 
@@ -616,8 +632,10 @@ def change_cut(cid, change):
 
 
 def view_cut(cid):
+    job = job_of(cid)
     c = load_cut(cid)
-    return {**c, "channel": load(c["project"])["channel"] if c["project"] and (DATA / c["project"] / "project.json").exists() else "", "job": jobs.get(cid)}
+    return {**c, "channel": load(c["project"])["channel"] if c["project"] and (DATA / c["project"] / "project.json").exists() else "", "job": job,
+            "tiktok": [p["from"].split("/")[1] for p in tiktok_file()["posts"] if p["from"].startswith(cid + "/")]}
 
 
 def cut_source(c):
@@ -727,7 +745,7 @@ def post_clip(cid: str, clip: str, body: Post):
         c = load_cut(cid)
         project = load(c["project"]) if c["project"] else None
         title = clip_of(c, clip)["title"]
-        lang = project["lang"] if project else "vi" if re.search("[à-ỹđ]", title.lower()) else "en"
+        lang = language_of(title, project)
         about = {"title": title, "description": "#Shorts", "tags": project["tags"] if project else [], "style": "nguoi_que", "lang": lang}
         full = next((p["url"] for p in project["posts"] if p["format"] == "ngang" and p["privacy"] != "private"), "") if project else ""
         if full:
@@ -750,6 +768,148 @@ def cut_file(cid: str, name: str, tai: bool = False):
     clip = clip_of(c, name.removesuffix(".mp4"))
     title = re.sub(r"[^\w\- ]", "", clip["title"]).strip() or "shorts"
     return FileResponse(path / f"{clip['id']}.mp4", filename=f"{title}.mp4" if tai else None)
+
+
+# ---------- TikTok, tách hẳn với YouTube ----------
+tiktok_lock = Lock()
+
+
+class Account(BaseModel):
+    name: str = Field(max_length=60, pattern=r"^\s*@?[\w.]+\s*$")
+    topic: str = Field("", max_length=2000)
+
+
+class Export(BaseModel):
+    """Lấy một khổ video của project, hoặc một đoạn clip của cut."""
+    project: str = ""
+    format: Literal["ngang", "doc"] = "doc"
+    cut: str = ""
+    clip: str = ""
+    account: str = Field("", max_length=20)
+
+
+class Queued(BaseModel):
+    caption: str = Field(max_length=2200)
+    account: str = Field("", max_length=20)
+    posted: bool = False
+    url: str = Field("", max_length=300, pattern=r"^(https://([a-z]+\.)?tiktok\.com/\S*)?$")
+
+
+def tiktok_file():
+    path = DATA / "tiktok.json"
+    return {"accounts": [], "posts": [], **(json.loads(path.read_text()) if path.exists() else {})}
+
+
+def change_tiktok(change):
+    with tiktok_lock:
+        t = tiktok_file()
+        change(t)
+        store(DATA / "tiktok.json", t)
+    return t
+
+
+def one_of(items, key):
+    found = next((x for x in items if x["id"] == key), None)
+    if not found:
+        raise HTTPException(404, "Không tìm thấy mục này trong TikTok.")
+    return found
+
+
+def language_of(title, project):
+    return project["lang"] if project else "vi" if re.search("[à-ỹđ]", title.lower()) else "en"
+
+
+def named(t, body, aid=""):
+    name = body.name.strip().lstrip("@")
+    if any(a["name"].lower() == name.lower() and a["id"] != aid for a in t["accounts"]):
+        raise HTTPException(409, f"Đã có tài khoản @{name}.")
+    return {"name": name, "topic": body.topic.strip()}
+
+
+@app.get("/api/tiktok")
+def tiktok_state():
+    return tiktok_file()
+
+
+@app.post("/api/tiktok/accounts")
+def tiktok_add(body: Account):
+    return change_tiktok(lambda t: t["accounts"].append({"id": "tt" + secrets.token_hex(4), **named(t, body)}))
+
+
+@app.put("/api/tiktok/accounts/{aid}")
+def tiktok_edit(aid: str, body: Account):
+    return change_tiktok(lambda t: one_of(t["accounts"], aid).update(named(t, body, aid)))
+
+
+@app.delete("/api/tiktok/accounts/{aid}")
+def tiktok_remove(aid: str):
+    def change(t):
+        t["accounts"].remove(one_of(t["accounts"], aid))
+        for p in t["posts"]:
+            if p["account"] == aid:
+                p["account"] = ""
+    return change_tiktok(change)
+
+
+@app.post("/api/tiktok/posts")
+def tiktok_export(body: Export):
+    accounts = tiktok_file()["accounts"]
+    topic = one_of(accounts, body.account)["topic"] if body.account else ""
+    lines, ready = [], ""
+    if body.cut:
+        c = load_cut(body.cut)
+        clip = clip_of(c, body.clip)
+        path, title, key = CUTS / body.cut / f"{body.clip}.mp4", clip["title"], f"{body.cut}/{body.clip}"
+        project = load(c["project"]) if c["project"] and (DATA / c["project"] / "project.json").exists() else None
+        said, heard = DATA / (c["project"] or "-") / "phu-de.srt", CUTS / body.cut / "loi.json"
+        every = shorts.cues(said.read_text()) if said.exists() else json.loads(heard.read_text()) if heard.exists() else []
+        lines = [text for a, b, text in every if b > clip["start"] and a < clip["end"]]
+    else:
+        project = load(body.project)
+        path, title, key, ready = folder(body.project) / f"{body.format}.mp4", project["title"], f"{body.project}/{body.format}", project["caption"]
+    if not path.exists():
+        raise HTTPException(404, "Chưa có video để xuất.")
+    note = ""
+    if not ready:
+        try:
+            ready = tiktok.describe(title, lines, language_of(title, project), bool(body.cut), topic, settings())
+        except writer.WriterError as e:
+            ready, note = title, f"AI chưa viết được mô tả, tạm dùng tiêu đề. {e}"
+    seconds, width, height = shorts.probe(path)
+    pid = secrets.token_hex(6)
+    (DATA / "tiktok").mkdir(exist_ok=True)
+    copy = DATA / "tiktok" / f"{pid}.mp4"  # bản riêng, xoá video gốc thì hàng chờ TikTok vẫn còn
+    try:
+        os.link(path, copy)
+    except OSError:
+        shutil.copyfile(path, copy)
+    change_tiktok(lambda t: t["posts"].append({"id": pid, "from": key, "title": title, "caption": ready, "account": body.account, "seconds": round(seconds, 1),
+                                               "wide": width > height, "created": time.time(), "posted": 0, "url": ""}))
+    return {"id": pid, "note": note}
+
+
+@app.put("/api/tiktok/posts/{pid}")
+def tiktok_save(pid: str, body: Queued):
+    def change(t):
+        p = one_of(t["posts"], pid)
+        if body.account:
+            one_of(t["accounts"], body.account)
+        p.update(caption=body.caption.strip(), account=body.account, url=body.url, posted=(p["posted"] or time.time()) if body.posted else 0)
+    return change_tiktok(change)
+
+
+@app.delete("/api/tiktok/posts/{pid}")
+def tiktok_delete(pid: str):
+    t = change_tiktok(lambda t: t["posts"].remove(one_of(t["posts"], pid)))
+    (DATA / "tiktok" / f"{pid}.mp4").unlink(missing_ok=True)
+    return t
+
+
+@app.get("/api/tiktok/posts/{pid}.mp4")
+def tiktok_video(pid: str, tai: bool = False):
+    p = one_of(tiktok_file()["posts"], pid)
+    title = re.sub(r"[^\w\- ]", "", p["title"]).strip() or "tiktok"
+    return FileResponse(DATA / "tiktok" / f"{pid}.mp4", filename=f"{title}.mp4" if tai else None)
 
 
 app.mount("/stage", StaticFiles(directory=ROOT / "stage"))

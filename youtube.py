@@ -52,7 +52,7 @@ def _fail(code, body, doing):
     if code == 0:
         raise YouTubeError(f"Không kết nối được Google khi {doing}. Kiểm tra mạng rồi thử lại.")
     if reason == "invalid_grant":
-        raise YouTubeError("Google không còn cho phép đăng lên kênh này. Hãy nối lại kênh trong phần Kênh YouTube.")
+        raise YouTubeError("Google không còn cho phép đăng lên kênh này. Hãy nối lại kênh trong mục YouTube.")
     if reason in ("invalid_client", "unauthorized_client"):
         raise YouTubeError("Client ID hoặc Client secret không đúng.")
     raise YouTubeError(REASONS.get(reason) or f"Google báo lỗi {code}{f' ({reason})' if reason else ''} khi {doing}.")

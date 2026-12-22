@@ -1,6 +1,6 @@
 # Xưởng video
 
-Dán nội dung, chọn nơi đăng (YouTube, Shorts, TikTok), AI chia cảnh và viết lời đọc, xem và sửa, rồi xuất video 16:9, 9:16 hoặc cả hai, có giọng đọc, hình minh hoạ và nhân vật dẫn chuyện. Chạy trên CPU.
+Dán nội dung, chọn nơi đăng (YouTube, YouTube Shorts hoặc TikTok), AI chia cảnh và viết lời đọc, xem và sửa, rồi xuất video 16:9, 9:16 hoặc cả hai, có giọng đọc, hình minh hoạ và nhân vật dẫn chuyện. Chạy trên CPU.
 
 Có hai kiểu video:
 
@@ -43,7 +43,7 @@ Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép 
 
 ## Thống kê
 
-Trang "Thống kê" hiện lượt xem, giờ xem, doanh thu, video và quốc gia xem nhiều nhất của từng kênh, kèm mức còn thiếu để được bật kiếm tiền. Cần bật [YouTube Analytics API](https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com) trong dự án Google Cloud và cho phép quyền xem số liệu khi nối kênh.
+Tab "Thống kê" trong mục YouTube hiện lượt xem, giờ xem, doanh thu, video và quốc gia xem nhiều nhất của từng kênh, kèm mức còn thiếu để được bật kiếm tiền. Cần bật [YouTube Analytics API](https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com) trong dự án Google Cloud và cho phép quyền xem số liệu khi nối kênh.
 
 ## Dịch Anh - Việt
 
@@ -51,7 +51,7 @@ Trong "Video và đăng", bấm "Dịch sang tiếng Anh" hoặc "Dịch sang ti
 
 ## Nhiều kênh
 
-Mở "Kênh" để nối từng Gmail và đặt chủ đề, ngôn ngữ, giọng, độ dài riêng. Khi làm video, chọn kênh thì các mục này được điền sẵn và AI viết theo chủ đề của kênh. Lúc đăng, kênh đó được chọn sẵn, chọn kênh khác sẽ có cảnh báo.
+Mở "YouTube" để nối từng Gmail và đặt chủ đề, ngôn ngữ, giọng, độ dài riêng. Khi làm video, chọn kênh thì các mục này được điền sẵn và AI viết theo chủ đề của kênh. Lúc đăng, kênh đó được chọn sẵn, chọn kênh khác sẽ có cảnh báo.
 
 ## Cắt Shorts
 
@@ -59,7 +59,11 @@ Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, g
 
 ## Đăng YouTube
 
-Bấm "Kênh YouTube" trên trang và làm theo các bước để tạo Client ID của Google (một lần), rồi nối kênh. Quyền đăng nằm trong `data/youtube.json`, chỉ tài khoản của bạn trên máy đọc được. TikTok không cấp quyền đăng tự động cho công cụ cá nhân, nên nút "Đăng TikTok" chép mô tả, tải video và mở trang đăng của TikTok.
+Bấm "Nối kênh" trong mục YouTube và làm theo các bước để tạo Client ID của Google (một lần), rồi nối kênh. Quyền đăng nằm trong `data/youtube.json`, chỉ tài khoản của bạn trên máy đọc được.
+
+## TikTok
+
+Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô tả riêng, lưu trong `data/tiktok.json` và `data/tiktok/`. Bấm "Xuất cho TikTok" ở một đoạn cắt hoặc ở video chọn đăng TikTok, AI viết mô tả rồi đưa vào hàng chờ. TikTok không cho công cụ cá nhân tự đăng công khai, nên nút "Mở TikTok để đăng" chép mô tả, tải video và mở trang đăng của TikTok.
 
 ## Mã nguồn
 
@@ -67,6 +71,7 @@ Bấm "Kênh YouTube" trên trang và làm theo các bước để tạo Client 
 - `youtube.py`: nối kênh và đăng video.
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `shorts.py`, `nghe.py`: tải video, tìm và cắt đoạn, nghe lời.
+- `tiktok.py`: mô tả cho hàng chờ TikTok.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.

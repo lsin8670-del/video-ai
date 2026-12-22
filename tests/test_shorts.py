@@ -77,6 +77,15 @@ class CutTest(unittest.TestCase):
         self.assertEqual((self.web.get("/api/cuts").json()[0]["clips"], self.web.get("/api/projects").json()), (2, []))
         self.web.delete(url); self.assertEqual((self.web.get("/api/cuts").json(), self.web.get(url).status_code), ([], 404))
 
+    def test_done_is_never_shown_without_the_clips(self):
+        c = self.make(request="0:01 - 0:02"); cid, load = c["id"], app.load_cut
+        app.jobs[cid] = {"state": "running"}
+        def finish_while_reading(x):
+            got = load(x); app.jobs[cid] = {"state": "done"}
+            return got
+        with patch.object(app, "load_cut", finish_while_reading):
+            self.assertEqual(app.view_cut(cid)["job"]["state"], "running")
+
     def test_described_part(self):
         lines = [[0, 3, "mở đầu"], [3.2, 6.4, "Linh ngất xỉu"]]
         with patch.object(shorts, "transcript", lambda *a: lines), patch.object(shorts.writer, "ask", return_value={"clips": [{"start": 3.2, "end": 6.4, "title": "Linh ngất"}]}) as ask:

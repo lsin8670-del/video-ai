@@ -11,10 +11,10 @@ const ACTIONS = { vao: "Đi vào", ra: "Đi ra", dung: "Đứng", di_bo: "Đi b�
 const FACES = { thuong: "Thường", vui: "Vui", lo: "Lo", buon: "Buồn", gian: "Giận", bat_ngo: "Bất ngờ" };
 const SPOTS = { 1: "Mép trái", 2: "Trái", 3: "Giữa", 4: "Phải", 5: "Mép phải" };
 const LANGS = { vi: "Tiếng Việt", en: "Tiếng Anh" };
-const PLATFORMS = { youtube: "YouTube", tiktok: "TikTok", shorts: "YouTube Shorts", ca_hai: "YouTube và TikTok" };
+const PLATFORMS = { youtube: "YouTube", tiktok: "TikTok", shorts: "YouTube Shorts" };
 const SHAPES = { ngang: "Ngang 16:9", doc: "Dọc 9:16", "ngang,doc": "Cả ngang và dọc" };
 const TONES = { gan_gui: "Gần gũi", tin_tuc: "Tin tức", ke_chuyen: "Kể chuyện" };
-const USUAL = { youtube: ["ngang", "vua"], tiktok: ["doc", "ngan"], shorts: ["doc", "ngan"], ca_hai: ["ngang,doc", "vua"] };
+const USUAL = { youtube: ["ngang", "vua"], tiktok: ["doc", "ngan"], shorts: ["doc", "ngan"] };
 const LENGTHS = { ngan: "Dưới 1", vua: "1-2", dai: "3-4", p10: "10", p20: "20" };
 const THEMES = { vang: "Vàng", xanh: "Xanh dương", la: "Xanh lá", cam: "Cam" };
 const FORMATS = { ngang: "Ngang 16:9", doc: "Dọc 9:16" };
@@ -22,7 +22,7 @@ const app = document.getElementById("app");
 const HEX = { xanh: "#3F6A94", do: "#A9503F", la: "#5E7B4C", vang: "#B8863B", tim: "#6A5785", ngoc: "#3E7C80", trang: "#E6E2D4", den: "#2C2A2E" };
 const PRIVACY = { public: "Công khai", unlisted: "Không công khai, ai có link thì xem", private: "Riêng tư" };
 const TABS = { script: "Kịch bản", cast: "Nhân vật", video: "Video và đăng" };
-let voices = [], tube = { ready: false, channels: [] }, account = {}, project, tab = "script", at = 0, view = "ngang", open, timer, poll, saving = Promise.resolve(), sound, gallery;
+let voices = [], tube = { ready: false, channels: [] }, tiktok = { accounts: [], posts: [] }, account = {}, project, tab = "script", at = 0, view = "ngang", open, timer, poll, saving = Promise.resolve(), sound, gallery;
 
 /* ---------- mảnh ghép ---------- */
 function el(tag, props = {}, ...kids) {
@@ -39,7 +39,7 @@ function el(tag, props = {}, ...kids) {
 const ICONS = {
   play: "M7 4.500v15l12-7.500z", pause: "M8 5v14M16 5v14", plus: "M12 5v14M5 12h14", close: "M6 6l12 12M18 6 6 18", back: "M14.500 5.500 8 12l6.500 6.500", up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6",
   trash: "M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5", again: "M19 12a7 7 0 1 1-2.200-5.100M19 4v4h-4", film: "M4 5h16v14H4zM8 5v14M16 5v14M4 9.700h4M4 14.300h4M16 9.700h4M16 14.300h4", ear: "M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6",
-  scissors: "M6.500 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM6.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8.500 8 20 18M8.500 16 20 6", lock: "M6 10.500h12v9H6zM8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500M12 14v2", gear: "M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800", tube: "M3.500 8.500c0-2 1-3 3-3h11c2 0 3 1 3 3v7c0 2-1 3-3 3h-11c-2 0-3-1-3-3zM10.500 9.500v5l4-2.500z",
+  check: "M5 12.500 10 17.500 19.500 7", scissors: "M6.500 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM6.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8.500 8 20 18M8.500 16 20 6", lock: "M6 10.500h12v9H6zM8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500M12 14v2", gear: "M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800", tube: "M3.500 8.500c0-2 1-3 3-3h11c2 0 3 1 3 3v7c0 2-1 3-3 3h-11c-2 0-3-1-3-3zM10.500 9.500v5l4-2.500z",
   exit: "M10 4.500H5v15h5M15 8l4 4-4 4M19 12H9.500", load: "M12 4a8 8 0 1 0 8 8", copy: "M9 9h10v10H9zM15 9V5H5v10h4", save: "M12 4v11M7 10.500l5 5 5-5M5 20h14", send: "M12 20V8M7 12.500l5-5 5 5M5 4h14", image: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01",
 };
 function icon(name) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); s.append(p); return s; }
@@ -133,8 +133,10 @@ function voicePick(lang, value, onchange, label, none) {
   return el("div", { className: "voice" }, pick, listen(async () => `/api/voices/${encodeURIComponent(pick.value || project.voice)}.wav`, "", "Nghe mẫu giọng này"));
 }
 
+const tubeTabs = here => el("nav", { className: "sub", "aria-label": "YouTube" }, [["kenh", "Kênh"], ["thong-ke", "Thống kê"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v)));
+
 /* ---------- trang đầu ---------- */
-const topBar = here => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), el("span", {}, "Xưởng video")), el("nav", { className: "places" }, [["", "Làm video"], ["cat", "Cắt Shorts"], ["kenh", "Kênh"], ["thong-ke", "Thống kê"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v))), el("span", { className: "grow" }), button("gear", "quiet", openSettings, "Cài đặt AI"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
+const topBar = here => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), el("span", {}, "Xưởng video")), el("nav", { className: "places" }, [["", "Làm video"], ["cat", "Cắt Shorts"], ["kenh", "YouTube"], ["tiktok", "TikTok"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v))), el("span", { className: "grow" }), button("gear", "quiet", openSettings, "Cài đặt AI"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
 const DEMO = {
   so_do: { style: "so_do", theme: "vang", lang: "vi", host: "nu", art: {}, scenes: [{ kind: "so_lon", heading: "Số người xem mỗi tháng", icon: "", mood: "bat_ngo", items: [{ label: "", value: 72, suffix: "%", note: "", icon: "", line: 1 }], source: "", lines: ["Bảy mươi hai phần trăm xem trên điện thoại."] }] },
   nguoi_que: { style: "nguoi_que", theme: "vang", lang: "vi", host: "nu", art: {}, cast: [{ name: "a", look: "nu", shirt: "do" }, { name: "b", look: "nam", shirt: "xanh" }], scenes: [{ place: "pho", light: "chieu", weather: "tanh", heading: "", items: [], source: "", lines: ["Chiều hôm đó, họ gặp lại nhau."], beats: [{ who: "a", line: 1, do: "vay", pos: 2, mood: "vui", talk: false, icon: "" }, { who: "b", line: 1, do: "dung", pos: 4, mood: "bat_ngo", talk: false, icon: "" }] }] },
@@ -164,6 +166,7 @@ async function home() {
     now.platform = platform.value; [now.shape, now.length] = USUAL[now.platform];
     shape.inputs[now.shape].checked = length.inputs[now.length].checked = true;
     for (const k of ["dai", "p10", "p20"]) length.inputs[k].disabled = now.platform === "shorts";
+    whose(); if (channel.value) apply();
   });
   const reader = titled("Giọng đọc", el("div"));
   const speak = () => { // mỗi ngôn ngữ có bộ giọng riêng, nhớ lựa chọn gần nhất
@@ -174,15 +177,22 @@ async function home() {
   const lang = select(LANGS, now.lang, () => { now.lang = localStorage.lang = lang.value; speak(); });
   speak();
   const apply = () => { // chọn kênh nào thì lấy sẵn ngôn ngữ, giọng và kiểu của kênh đó
+    if (now.platform === "tiktok") { localStorage.makingTikTok = channel.value; brief.textContent = accountOf(channel.value)?.topic || ""; return; }
     now.channel = localStorage.making = channel.value;
     const c = channelOf(now.channel), p = c?.plan;
-    brief.textContent = c ? p?.topic || "Kênh này chưa đặt chủ đề. Vào Kênh ở thanh trên để đặt." : "";
+    brief.textContent = c ? p?.topic || "Kênh này chưa đặt chủ đề. Vào YouTube ở thanh trên để đặt." : "";
     if (!p?.topic) return;
     lang.value = now.lang = p.lang; localStorage["voice-" + p.lang] = p.voice; speak();
     styles.inputs[p.style].checked = true; now.style = p.style; styled(); tone.value = p.tone;
-    length.inputs[p.length].checked = true; now.length = p.length;
+    if (!length.inputs[p.length].disabled) { length.inputs[p.length].checked = true; now.length = p.length; }
   };
-  const channel = select({ "": "Chưa chọn kênh", ...Object.fromEntries(tube.channels.map(c => [c.id, c.title])) }, channelOf(localStorage.making) ? localStorage.making : "", () => apply()), brief = el("p", { className: "hint brief" });
+  const channel = select({}, "", () => apply()), brief = el("p", { className: "hint brief" }), target = field("", channel);
+  const whose = () => { // danh sách kênh YouTube hoặc tài khoản TikTok, không trộn chung
+    const tik = now.platform === "tiktok", list = tik ? accountList("Chưa chọn tài khoản") : { "": "Chưa chọn kênh", ...Object.fromEntries(tube.channels.map(c => [c.id, c.title])) }, last = localStorage[tik ? "makingTikTok" : "making"];
+    channel.replaceChildren(...Object.entries(list).map(([k, v]) => el("option", { value: k, selected: k === last }, v)));
+    target.firstChild.data = tik ? "Tài khoản TikTok" : "Kênh YouTube"; target.hidden = Object.keys(list).length < 2; brief.textContent = "";
+  };
+  whose();
   const extras = el("div", { className: "pair" }, field("Màu", theme), field("Nhân vật dẫn", host));
   const go = button("film", "main", guard(async () => {
     if (text.value.trim().length < 20) { text.focus(); throw new Error("Nội dung cần ít nhất 20 ký tự."); }
@@ -196,14 +206,14 @@ async function home() {
   const library = el("section", { className: "library" });
   app.className = ""; app.replaceChildren(topBar(""), el("main", { className: "home" }, el("h1", {}, "Đưa nội dung, nhận video"),
     el("div", { className: "compose" }, el("div", { className: "paper" }, text, el("div", { className: "row" }, words, go)),
-      el("div", { className: "options" }, tube.channels.length > 0 && el("div", {}, field("Làm cho kênh", channel), brief), styles, titled("Độ dài, tính bằng phút", length), el("div", { className: "pair" }, field("Đăng ở", platform), titled("Khổ video", shape)), reader, el("div", { className: "pair" }, field("Giọng văn", tone), field("Ngôn ngữ", lang)), extras)), library));
+      el("div", { className: "options" }, field("Đăng ở", platform), el("div", {}, target, brief), styles, titled("Độ dài, tính bằng phút", length), titled("Khổ video", shape), reader, el("div", { className: "pair" }, field("Giọng văn", tone), field("Ngôn ngữ", lang)), extras)), library));
   const items = await api("/projects");
   if (location.hash.length > 1) return;
   library.replaceChildren(el("h2", {}, "Video của bạn"), items.length ? el("ul", { className: "cards" }, items.map(p => {
     const name = p.title.replace(/^[#*\s]+/, "").replace(/\*\*/g, "");
     const [state, words] = p.running ? ["run", "Đang xử lý"] : p.posted ? ["done", "Đã đăng YouTube"] : p.videos.length ? ["done", "Đã có video"] : p.scenes ? ["", `Kịch bản ${p.scenes} cảnh`] : ["", "Chưa có kịch bản"];
     return el("li", {}, el("a", { href: "#" + p.id }, p.cover ? cover(p) : el("div", { className: "shot" }, icon("film")), el("b", {}, name),
-      el("span", { className: "hint" }, el("i", { className: "state " + state }), `${words}, ${new Date(p.created * 1000).toLocaleDateString("vi-VN", { day: "numeric", month: "numeric" })}`, channelOf(p.channel) && ` · ${channelOf(p.channel).title}`)),
+      el("span", { className: "hint" }, el("i", { className: "state " + state }), `${words}, ${new Date(p.created * 1000).toLocaleDateString("vi-VN", { day: "numeric", month: "numeric" })}`, (channelOf(p.channel) || accountOf(p.channel)) && ` · ${channelOf(p.channel)?.title || "TikTok @" + accountOf(p.channel).name}`)),
       button("trash", "quiet", guard(async () => { if (await confirmed("Xoá video này?", `"${name}" cùng kịch bản và các video đã xuất sẽ mất hẳn.`, "Xoá")) { await api("/projects/" + p.id, "DELETE"); home(); } }), "", { disabled: p.running, title: "Xoá", "aria-label": "Xoá " + name }));
   })) : el("p", { className: "empty" }, "Chưa có video nào. Dán nội dung vào ô trên rồi bấm Viết kịch bản."));
 }
@@ -377,41 +387,40 @@ const longNote = s => s > 900 && el("p", { className: "warn" }, "Video dài hơn
 const started = async (path, body, close) => { await saved(); project = await api(`/projects/${project.id}/${path}`, "POST", body); close(); draw(); watch(); };
 const working = (name, text, act) => { const b = button(name, "main", guard(async () => { b.disabled = true; try { await act(); } finally { b.disabled = false; } }), text); return b; };
 function askPost(f, v) {
-  sheet("Đăng lên YouTube", close => { const options = postOptions(null, project.channel); return [el("div", {}, el("b", {}, project.title), el("p", { className: "hint" }, "Tiêu đề, mô tả và thẻ lấy từ mục Nội dung để đăng.")),
+  sheet("Đăng lên YouTube", close => { const options = postOptions(null, project.channel); return [el("div", {}, el("b", {}, project.title), el("p", { className: "hint" }, "Tiêu đề, mô tả và thẻ lấy từ mục Nội dung để đăng YouTube.")),
     project.posts.some(p => p.format === f) && el("p", { className: "warn" }, "Khổ này đã đăng rồi. Đăng tiếp sẽ tạo thêm một video mới trên kênh."), v.stale && el("p", { className: "warn" }, "Video này chưa có các thay đổi mới nhất."), longNote(v.seconds),
     options.nodes, el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), working("send", "Đăng", () => started("youtube", { format: f, ...options.value() }, close)))]; });
 }
 function askMake() {
   sheet("Làm video", close => {
-    const after = tube.channels.length ? postOptions("Chỉ lưu trên máy", project.channel) : null, note = el("p", { className: "hint" }), cost = () => note.textContent = `Video dài ${about(minutes())}. Máy này cần ${about(minutes() * (.9 + 1.35 * project.formats.length))} để làm, lâu hơn nếu máy đang bận.`;
+    const after = tube.channels.length && project.platform !== "tiktok" ? postOptions("Chỉ lưu trên máy", project.channel) : null, note = el("p", { className: "hint" }), cost = () => note.textContent = `Video dài ${about(minutes())}. Máy này cần ${about(minutes() * (.9 + 1.35 * project.formats.length))} để làm, lâu hơn nếu máy đang bận.`;
     const shapes = el("div", { className: "shapes" }, Object.entries(FORMATS).map(([f, name]) => el("label", { className: f }, el("input", { type: "checkbox", checked: project.formats.includes(f), onchange: e => {
       const next = Object.keys(FORMATS).filter(x => x === f ? e.target.checked : project.formats.includes(x));
       if (!next.length) { e.target.checked = true; toast("Cần chọn ít nhất một khổ video."); return; }
       project.formats = next; cost(); clearTimeout(timer); timer = setTimeout(flush, 300);
     } }), el("i"), name)));
     cost();
-    return [shapes, note, after ? [after.nodes, longNote(minutes() * 60)] : el("p", { className: "hint" }, "Muốn làm xong tự đăng? ", el("a", { href: "#", onclick: e => { e.preventDefault(); close(); openTube(); } }, "Nối kênh YouTube"), "."),
+    return [shapes, note, after ? [after.nodes, longNote(minutes() * 60)] : project.platform === "tiktok" ? el("p", { className: "hint" }, "Làm xong, bấm Xuất cho TikTok để đưa vào hàng chờ.") : el("p", { className: "hint" }, "Muốn làm xong tự đăng? ", el("a", { href: "#", onclick: e => { e.preventDefault(); close(); openTube(); } }, "Nối kênh YouTube"), "."),
       el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), working("film", "Bắt đầu làm", () => started("render", { formats: project.formats, post: after?.value() || null }, () => { close(); tab = "video"; })))];
   });
 }
 function films() {
-  const list = Object.entries(project.videos);
+  const list = Object.entries(project.videos), tik = project.platform === "tiktok";
   if (!list.length) return el("div", { className: "empty stack", style: "justify-items:center" }, el("p", {}, "Chưa có video. Xem lại kịch bản rồi bấm Làm video."), button("film", "main", askMake, "Làm video"));
   return el("div", { className: "films" }, list.map(([f, v]) => { const file = `/api/projects/${project.id}/files/`; return el("div", { className: "film " + f }, el("video", { controls: true, preload: "metadata", src: `${file}${f}.mp4?v=${v.made}` }),
     v.stale && el("p", { className: "warn" }, "Video này chưa có các thay đổi mới nhất. Bấm Làm video để cập nhật."), project.platform === "shorts" && v.seconds > 180 && el("p", { className: "warn" }, "Dài hơn 3 phút nên không đăng được dưới dạng Shorts."),
-    el("div", { className: "row" }, tube.channels.length ? button("send", "main", () => askPost(f, v), "Đăng YouTube") : button("tube", "main", openTube, "Nối kênh YouTube"),
-      button("copy", "", guard(async () => { await navigator.clipboard.writeText(project.caption || project.title); window.open("https://www.tiktok.com/tiktokstudio/upload", "_blank", "noopener"); el("a", { href: `${file}${f}.mp4?tai=true` }).click(); toast("Đã chép mô tả và đang tải video. Kéo file vào trang TikTok rồi dán mô tả."); }), "Đăng TikTok", { title: "Chép mô tả, tải video về và mở trang đăng của TikTok" }),
+    el("div", { className: "row" }, tik ? button("send", "main", () => toTikTok(project.title, { project: project.id, format: f }, project.channel, null), "Xuất cho TikTok") : tube.channels.length ? button("send", "main", () => askPost(f, v), "Đăng YouTube") : button("tube", "main", openTube, "Nối kênh YouTube"),
       button("save", "", () => el("a", { href: `${file}${f}.mp4?tai=true` }).click(), "Tải video"), button("save", "quiet", () => el("a", { href: `${file}phu-de.srt?tai=true` }).click(), "Tải phụ đề")),
     project.posts.filter(p => p.format === f).map(p => el("p", { className: "hint" }, `${PRIVACY[p.privacy]} trên ${p.channel}, ${new Date(p.at * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}. `, el("a", { href: p.url, target: "_blank", rel: "noopener" }, "Xem trên YouTube")))); }));
 }
 function videoTab() {
   const copy = (label, input) => el("div", { className: "copy" }, field(label, input), button("copy", "quiet", guard(async () => { await navigator.clipboard.writeText(input.value); toast("Đã chép."); }), "Chép"));
   const say = el("textarea", { rows: 5, value: project.say.map(x => `${x.word} = ${x.spoken}`).join("\n"), oninput: () => { project.say = say.value.split("\n").map(l => l.split("=")).filter(p => p.length > 1).map(([w, ...s]) => ({ word: w.trim(), spoken: s.join("=").trim() })); changed(); } });
-  const other = story() ? "so_do" : "nguoi_que", youtube = project.platform !== "tiktok", tiktok = ["tiktok", "ca_hai"].includes(project.platform);
+  const other = story() ? "so_do" : "nguoi_que", youtube = project.platform !== "tiktok";
   return el("div", {}, films(),
-    el("section", { className: "stack" }, el("h2", {}, "Nội dung để đăng"), el("div", { className: "publish" }, el("div", { className: "stack" }, copy("Tiêu đề", el("input", { value: project.title, oninput: e => { project.title = e.target.value; document.querySelector(".title input").value = project.title; changed(); } })),
-      youtube && copy("Thẻ YouTube, cách nhau bằng dấu phẩy", el("textarea", { rows: 3, value: project.tags.join(", "), oninput: e => { project.tags = e.target.value.split(",").map(x => x.trim()).filter(Boolean); changed(); } })), tube.channels.length > 0 && field("Kênh", select({ "": "Chưa chọn kênh", ...Object.fromEntries(tube.channels.map(c => [c.id, c.title])) }, channelOf(project.channel) ? project.channel : "", e => { project.channel = e.target.value; changed(); })), field("Đăng ở", select(PLATFORMS, project.platform, e => { project.platform = e.target.value; changed(true); }))),
-      el("div", { className: "stack" }, youtube && copy("Mô tả YouTube", el("textarea", { rows: 6, value: project.description, oninput: e => { project.description = e.target.value; changed(); } })), tiktok && copy("Mô tả TikTok kèm hashtag", el("textarea", { rows: 4, value: project.caption, oninput: e => { project.caption = e.target.value; changed(); } }))))),
+    el("section", { className: "stack" }, el("h2", {}, youtube ? "Nội dung để đăng YouTube" : "Nội dung để đăng TikTok"), el("div", { className: "publish" }, el("div", { className: "stack" }, copy("Tiêu đề", el("input", { value: project.title, oninput: e => { project.title = e.target.value; document.querySelector(".title input").value = project.title; changed(); } })),
+      youtube && copy("Thẻ YouTube, cách nhau bằng dấu phẩy", el("textarea", { rows: 3, value: project.tags.join(", "), oninput: e => { project.tags = e.target.value.split(",").map(x => x.trim()).filter(Boolean); changed(); } })), (youtube ? tube.channels : tiktok.accounts).length > 0 && field(youtube ? "Kênh YouTube" : "Tài khoản TikTok", select(youtube ? { "": "Chưa chọn kênh", ...Object.fromEntries(tube.channels.map(c => [c.id, c.title])) } : accountList("Chưa chọn tài khoản"), (youtube ? channelOf : accountOf)(project.channel) ? project.channel : "", e => { project.channel = e.target.value; changed(); })), field("Đăng ở", select(PLATFORMS, project.platform, e => { if ((project.platform === "tiktok") !== (e.target.value === "tiktok")) project.channel = ""; project.platform = e.target.value; changed(true); }))),
+      el("div", { className: "stack" }, youtube && copy("Mô tả YouTube", el("textarea", { rows: 6, value: project.description, oninput: e => { project.description = e.target.value; changed(); } })), !youtube && copy("Mô tả TikTok kèm hashtag", el("textarea", { rows: 4, value: project.caption, oninput: e => { project.caption = e.target.value; changed(); } }))))),
     el("section", { className: "stack" }, el("div", { className: "row" }, el("div", { className: "grow" }, el("h2", {}, project.lang === "vi" ? "Bản tiếng Anh" : "Bản tiếng Việt"), el("p", { className: "hint" }, "Dịch lời đọc, chữ trên hình, tiêu đề và mô tả thành một video mới. Video này giữ nguyên.")),
       button("again", "", guard(async e => { e.currentTarget.disabled = true; await saved(); location.hash = (await api(`/projects/${project.id}/translate`, "POST")).id; }), project.lang === "vi" ? "Dịch sang tiếng Anh" : "Dịch sang tiếng Việt"))),
     el("section", { className: "stack" }, el("details", {}, el("summary", {}, "Sửa cách đọc từ khó"), field(`Mỗi dòng một từ, ví dụ: ${project.lang === "vi" ? "Ceph = Xép" : "Thao = Tow"}`, say)), el("details", {}, el("summary", {}, "Nội dung gốc"), el("p", { className: "source" }, project.content)),
@@ -472,8 +481,10 @@ function drawCut() {
   const clips = [...cut.clips].reverse().map(c => el("article", { className: "clip" }, document.getElementById("v" + c.id) || el("video", { id: "v" + c.id, controls: true, preload: "metadata", playsInline: true, src: `${path}${c.id}.mp4` }), el("div", { className: "stack" },
     el("textarea", { value: c.title, rows: 2, maxLength: 100, "aria-label": "Tiêu đề", onchange: guard(async e => { const got = await api(`/cuts/${cut.id}/clips/${c.id}`, "PUT", { title: e.target.value }); c.title = e.target.value = got.clips.find(x => x.id === c.id).title; toast("Đã lưu tiêu đề."); }) }),
     el("p", { className: "hint" }, `${stamp(c.start)} - ${stamp(c.end)}, dài ${Math.round(c.end - c.start)} giây`), c.end - c.start > 180 && el("p", { className: "warn" }, "Dài hơn 3 phút nên YouTube không nhận là Shorts."),
-    el("div", { className: "row" }, tube.channels.length ? button("send", "main", () => postClip(c), "Đăng", { disabled: busy }) : button("tube", "main", openTube, "Nối kênh"), button("save", "", () => el("a", { href: `${path}${c.id}.mp4?tai=true` }).click(), "Tải"), el("span", { className: "grow" }),
+    el("div", { className: "row" }, tube.channels.length ? button("send", "main", () => postClip(c), "Đăng YouTube", { disabled: busy }) : button("tube", "main", openTube, "Nối kênh YouTube"), button("send", "", () => toTikTok(c.title, { cut: cut.id, clip: c.id }, "", async () => { cut = await api("/cuts/" + cut.id); drawCut(); watchCut(); }), "Xuất cho TikTok")),
+    el("div", { className: "row" }, button("save", "quiet", () => el("a", { href: `${path}${c.id}.mp4?tai=true` }).click(), "Tải"), el("span", { className: "grow" }),
       button("trash", "quiet", guard(async () => { if (await confirmed("Xoá đoạn này?", c.title, "Xoá")) { cut = await api(`/cuts/${cut.id}/clips/${c.id}`, "DELETE"); drawCut(); } }), "", { disabled: busy, title: "Xoá đoạn", "aria-label": "Xoá " + c.title })),
+    cut.tiktok.includes(c.id) && el("p", { className: "hint" }, "Đã đưa sang ", el("a", { href: "#tiktok" }, "mục TikTok"), "."),
     c.posts.map(p => el("p", { className: "hint" }, `${PRIVACY[p.privacy]} trên ${p.channel}. `, el("a", { href: p.url, target: "_blank", rel: "noopener" }, "Xem trên YouTube"))))));
   app.className = ""; app.replaceChildren(topBar("cat"), el("main", { className: "home" }, el("a", { href: "#cat", className: "crumb" }, icon("back"), "Cắt Shorts"), el("h1", {}, cut.title),
     el("div", { className: player ? "bench" : "narrow stack" }, player && el("div", { className: "stack" }, player, el("div", { className: "row" }, button(null, "", mark(false), "Bắt đầu từ đây"), button(null, "", mark(true), "Kết thúc ở đây"), el("span", { className: "hint" }, "Lấy thời điểm đang xem"))), el("div", { className: "stack" }, state, again)),
@@ -504,7 +515,7 @@ const channelOf = id => tube.channels.find(c => c.id === id);
 async function channelsPage() {
   document.title = "Kênh - Xưởng video";
   let films; [tube, films] = await Promise.all([api("/youtube"), api("/projects")]);
-  app.className = ""; app.replaceChildren(topBar("kenh"), el("main", { className: "home narrow" }, el("div", { className: "row" }, el("h1", { className: "grow" }, "Kênh"), button("plus", "main", openTube, tube.channels.length ? "Nối thêm kênh" : "Nối kênh")),
+  app.className = ""; app.replaceChildren(topBar("kenh"), el("main", { className: "home narrow" }, tubeTabs("kenh"), el("div", { className: "row" }, el("h1", { className: "grow" }, "Kênh YouTube"), button("plus", "main", openTube, tube.channels.length ? "Nối thêm kênh" : "Nối kênh")),
     tube.channels.length ? tube.channels.map(channelCard) : el("p", { className: "empty" }, "Chưa nối kênh nào. Mỗi Gmail nối một lần, sau đó đặt chủ đề riêng cho kênh.")));
   function channelCard(c) {
     const p = c.plan, own = films.filter(f => f.channel === c.id);
@@ -583,7 +594,7 @@ const PAID = c => c.need ? ["", "Chưa đọc được"] : c.paid ? ["done", "Đ
 async function statsPage(fresh) {
   document.title = "Thống kê - Xưởng video";
   const days = RANGES[localStorage.range] ? localStorage.range : "28";
-  if (!document.querySelector(".stats")) { app.className = ""; app.replaceChildren(topBar("thong-ke"), el("main", { className: "home stats" }, el("h1", {}, "Thống kê"), el("p", { className: "hint", role: "status" }, "Đang lấy số liệu từ YouTube"))); }
+  if (!document.querySelector(".stats")) { app.className = ""; app.replaceChildren(topBar("kenh"), el("main", { className: "home stats" }, tubeTabs("thong-ke"), el("h1", {}, "Thống kê YouTube"), el("p", { className: "hint", role: "status" }, "Đang lấy số liệu từ YouTube"))); }
   document.querySelector(".stats").setAttribute("aria-busy", "true");
   [tube] = await Promise.all([api("/youtube"), null]);
   const all = await api(`/stats?days=${days}${fresh ? "&fresh=true" : ""}`);
@@ -599,8 +610,8 @@ async function statsPage(fresh) {
   const steps = c => { const g = c.goal, bar = (name, now, need) => el("div", { className: "goal" }, el("div", { className: "row" }, el("span", { className: "grow" }, name), el("span", { className: "hint" }, `${short(now)} / ${short(need)}`)), el("div", { className: "meter" }, el("i", { style: `width:${Math.min(100, now / need * 100)}%` })));
     return el("article", { className: "card stack" }, el("h3", {}, c.title), bar("Người đăng ký", c.subs, g.subs), bar("Giờ xem video dài, 12 tháng", c.hours_year, g.hours), el("p", { className: "hint" }, "hoặc"), bar("Lượt xem Shorts, 90 ngày", c.shorts_quarter, g.shorts)); };
   const waiting = ready.filter(c => !c.paid), section = (title, ...kids) => el("section", { className: "card stack" }, el("h2", {}, title), ...kids);
-  app.className = ""; app.replaceChildren(topBar("thong-ke"), el("main", { className: "home stats" },
-    el("div", { className: "row heads" }, el("h1", { className: "grow" }, "Thống kê"), all.length > 1 && select({ "": "Tất cả kênh", ...Object.fromEntries(all.map(c => [c.id, c.title])) }, one?.id || "", e => { localStorage.watching = e.target.value; statsPage(); }, { "aria-label": "Kênh" }),
+  app.className = ""; app.replaceChildren(topBar("kenh"), el("main", { className: "home stats" }, tubeTabs("thong-ke"),
+    el("div", { className: "row heads" }, el("h1", { className: "grow" }, "Thống kê YouTube"), all.length > 1 && select({ "": "Tất cả kênh", ...Object.fromEntries(all.map(c => [c.id, c.title])) }, one?.id || "", e => { localStorage.watching = e.target.value; statsPage(); }, { "aria-label": "Kênh" }),
       segment("Khoảng thời gian", RANGES, days, v => { localStorage.range = v; statsPage().catch(e => toast(e.message)); }), button("again", "quiet", guard(() => statsPage(true)), "Cập nhật")),
     !all.length && el("p", { className: "empty" }, "Chưa nối kênh nào. Vào ", el("a", { href: "#kenh" }, "Kênh"), " để nối."),
     shown.map(problem),
@@ -613,6 +624,54 @@ async function statsPage(fresh) {
       section("Người xem ở đâu", Object.keys(places).length ? meters(Object.entries(places).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [country(k), v]), BLUE) : el("p", { className: "empty" }, "Chưa có lượt xem."))),
     waiting.length > 0 && el("section", { className: "stack" }, el("h2", {}, "Đường tới kiếm tiền"), el("p", { className: "hint" }, "Cần đủ người đăng ký và một trong hai mục còn lại. YouTube tính theo lượt hợp lệ nên số trong YouTube Studio có thể thấp hơn. Từ 1/2/2027 mức giờ xem và lượt xem Shorts tăng gấp đôi."), el("div", { className: "goals" }, waiting.map(steps))),
     ready.length > 0 && el("p", { className: "hint" }, `YouTube tính số liệu trễ 2-3 ngày. Doanh thu là ước tính, số cuối cùng nằm trong AdSense. Cập nhật lúc ${new Date(Math.min(...ready.map(c => c.at)) * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}.`)));
+}
+
+/* ---------- TikTok, tách hẳn với YouTube ---------- */
+const accountOf = id => tiktok.accounts.find(a => a.id === id);
+const accountList = none => ({ "": none, ...Object.fromEntries(tiktok.accounts.map(a => [a.id, "@" + a.name])) });
+function toTikTok(title, source, meant, done) {
+  sheet("Xuất cho TikTok", close => {
+    const account = select(accountList("Chưa chọn tài khoản"), accountOf(meant) ? meant : tiktok.accounts.length === 1 ? tiktok.accounts[0].id : "");
+    return [el("b", {}, title), tiktok.accounts.length > 0 && field("Tài khoản TikTok", account), el("p", { className: "hint" }, "Video và mô tả được đưa vào hàng chờ ở mục TikTok. AI viết mô tả mất khoảng 10-20 giây."),
+      el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), working("save", "Xuất cho TikTok", async () => { const got = await api("/tiktok/posts", "POST", { ...source, account: account.value }); tiktok = await api("/tiktok"); close(); toast(got.note || "Đã đưa vào hàng chờ ở mục TikTok."); await done?.(); }))];
+  });
+}
+function editAccount(a) {
+  sheet(a ? "@" + a.name : "Thêm tài khoản TikTok", close => {
+    const name = el("input", { value: a?.name || "", maxLength: 60, placeholder: "ten.tai.khoan" }), topic = el("textarea", { rows: 4, maxLength: 2000, value: a?.topic || "", placeholder: "Đoạn truyện ma Việt Nam bằng tiếng Anh, dừng ở lúc gay cấn." });
+    return [field("Tên tài khoản, không cần @", name), field("Tài khoản này làm về gì", topic), el("p", { className: "hint" }, "Chỉ để sắp xếp video và viết mô tả đúng chủ đề. Tool không đăng nhập vào TikTok và không hỏi mật khẩu."),
+      el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), working("save", "Lưu", async () => {
+        if (!/^@?[\p{L}\p{N}_.]+$/u.test(name.value.trim())) { name.focus(); throw new Error("Tên tài khoản chỉ gồm chữ, số, dấu chấm và gạch dưới."); }
+        tiktok = await api("/tiktok/accounts" + (a ? "/" + a.id : ""), a ? "PUT" : "POST", { name: name.value.trim(), topic: topic.value }); close(); drawTikTok(); }))];
+  });
+}
+async function tiktokPage() { document.title = "TikTok - Xưởng video"; tiktok = await api("/tiktok"); drawTikTok(); }
+function drawTikTok() {
+  const only = accountOf(localStorage.tiktokOnly) ? localStorage.tiktokOnly : "", shown = tiktok.posts.filter(p => !only || p.account === only), y = scrollY;
+  const wait = shown.filter(p => !p.posted).reverse(), done = shown.filter(p => p.posted).sort((a, b) => b.posted - a.posted);
+  const keep = async (p, change) => { tiktok = await api("/tiktok/posts/" + p.id, "PUT", { caption: p.caption, account: p.account, posted: !!p.posted, url: p.url, ...change }); };
+  const remove = p => button("trash", "quiet", guard(async () => { if (await confirmed("Xoá khỏi mục TikTok?", p.posted ? "Chỉ xoá trong tool, video trên TikTok vẫn còn." : "Video gốc trong Làm video hoặc Cắt Shorts vẫn còn.", "Xoá")) { tiktok = await api("/tiktok/posts/" + p.id, "DELETE"); drawTikTok(); } }), "", { title: "Xoá", "aria-label": "Xoá " + p.title });
+  const card = p => {
+    const file = `/api/tiktok/posts/${p.id}.mp4`, caption = el("textarea", { rows: 5, maxLength: 2200, value: p.caption, "aria-label": "Mô tả TikTok", onchange: guard(async () => { p.caption = caption.value; await keep(p, {}); toast("Đã lưu mô tả."); }) });
+    return el("article", { className: "clip" }, el("video", { controls: true, preload: "metadata", playsInline: true, src: file }), el("div", { className: "stack" }, el("b", {}, p.title), caption,
+      tiktok.accounts.length > 0 && select(accountList("Chưa chọn tài khoản"), p.account, guard(async e => { await keep(p, { account: e.target.value }); drawTikTok(); }), { "aria-label": "Tài khoản TikTok" }),
+      p.wide && el("p", { className: "warn" }, "Video ngang sẽ hiện nhỏ trên TikTok. Nên dùng bản dọc."),
+      el("div", { className: "row" }, button("send", "main", guard(async () => { await navigator.clipboard.writeText(caption.value); window.open("https://www.tiktok.com/tiktokstudio/upload", "_blank", "noopener"); el("a", { href: file + "?tai=true" }).click(); toast("Đã chép mô tả và đang tải video. Kéo file vào trang TikTok rồi dán mô tả."); }), "Mở TikTok để đăng", { title: "Chép mô tả, tải video về và mở trang đăng của TikTok" }), button("check", "", () => markPosted(p, keep), "Đã đăng xong"), el("span", { className: "grow" }), remove(p))));
+  };
+  app.className = ""; app.replaceChildren(topBar("tiktok"), el("main", { className: "home" }, el("div", { className: "row heads" }, el("h1", { className: "grow" }, "TikTok"), tiktok.accounts.length > 1 && select(accountList("Tất cả tài khoản"), only, e => { localStorage.tiktokOnly = e.target.value; drawTikTok(); }, { "aria-label": "Lọc theo tài khoản" }), button("plus", "", () => editAccount(), "Thêm tài khoản")),
+    tiktok.accounts.length > 0 && el("div", { className: "accounts" }, tiktok.accounts.map(a => { const own = tiktok.posts.filter(p => p.account === a.id), out = own.filter(p => p.posted).length; return el("article", { className: "card channel" }, el("div", { className: "row" }, el("h2", { className: "grow" }, el("a", { href: "https://www.tiktok.com/@" + encodeURIComponent(a.name), target: "_blank", rel: "noopener" }, "@" + a.name)), button("gear", "quiet", () => editAccount(a), "", { title: "Sửa", "aria-label": "Sửa @" + a.name }),
+      button("trash", "quiet", guard(async () => { if (await confirmed(`Bỏ @${a.name}?`, "Video trong hàng chờ vẫn còn và chuyển về chưa chọn tài khoản.", "Bỏ")) { tiktok = await api("/tiktok/accounts/" + a.id, "DELETE"); drawTikTok(); } }), "", { title: "Bỏ tài khoản", "aria-label": "Bỏ @" + a.name })),
+      el("p", { className: a.topic ? "" : "hint" }, a.topic || "Chưa đặt chủ đề."), el("p", { className: "hint" }, `${own.length - out} chờ đăng, ${out} đã đăng`)); })),
+    el("section", { className: "library" }, el("h2", {}, "Chờ đăng"), wait.length ? el("div", { className: "clips" }, wait.map(card)) : el("p", { className: "empty" }, "Chưa có video nào. Vào ", el("a", { href: "#cat" }, "Cắt Shorts"), ", bấm Xuất cho TikTok ở đoạn muốn đăng.")),
+    done.length > 0 && el("section", { className: "library" }, el("h2", {}, "Đã đăng"), el("ul", { className: "rows" }, done.map(p => el("li", {}, el("div", { className: "grow posted" }, el("b", {}, p.title), el("span", { className: "hint" }, [accountOf(p.account) && "@" + accountOf(p.account).name, new Date(p.posted * 1000).toLocaleDateString("vi-VN")].filter(Boolean).join(", "), p.url && [". ", el("a", { href: p.url, target: "_blank", rel: "noopener" }, "Xem trên TikTok")])),
+      button("again", "quiet", guard(async () => { await keep(p, { posted: false }); drawTikTok(); }), "", { title: "Đưa lại hàng chờ", "aria-label": "Đưa lại hàng chờ " + p.title }), remove(p)))))));
+  scrollTo(0, y);
+}
+function markPosted(p, keep) {
+  sheet("Đã đăng xong", close => { const url = el("input", { type: "url", maxLength: 300, placeholder: "https://www.tiktok.com/@ten/video/..." });
+    return [el("b", {}, p.title), field("Đường dẫn bài đăng, không bắt buộc", url), el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), working("check", "Xong", async () => {
+      if (url.value.trim() && !/^https:\/\/([a-z]+\.)?tiktok\.com\/\S*$/.test(url.value.trim())) { url.focus(); throw new Error("Đường dẫn phải là của tiktok.com."); }
+      await keep(p, { posted: true, url: url.value.trim() }); close(); drawTikTok(); }))]; });
 }
 
 /* ---------- khung ---------- */
@@ -656,10 +715,11 @@ async function route() {
   if (timer) await flush();
   const id = location.hash.slice(1);
   try {
-    if (!voices.length) [voices, tube, account] = await Promise.all([api("/voices"), api("/youtube"), api("/account"), Stage.ready()]);
+    if (!voices.length) [voices, tube, tiktok, account] = await Promise.all([api("/voices"), api("/youtube"), api("/tiktok"), api("/account"), Stage.ready()]);
     nearby.disconnect();
     if (!id) { project = undefined; await home(); return; }
     if (id === "thong-ke") { project = undefined; await statsPage(); return; }
+    if (id === "tiktok") { project = undefined; await tiktokPage(); return; }
     if (id === "kenh") { project = undefined; await channelsPage(); return; }
     if (id === "cat") { project = undefined; await cutsPage(); return; }
     if (id.startsWith("cat/")) { project = undefined; cut = await api("/cuts/" + id.slice(4)); drawCut(); scrollTo(0, 0); watchCut(); return; }

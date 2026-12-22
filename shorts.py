@@ -212,6 +212,7 @@ def redraw(project, home, clip, out, work, progress):
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir()
     try:
+        (home / "giong").mkdir(exist_ok=True)
         (work / "giong").symlink_to((home / "giong").resolve())
         render.build({**project, "scenes": project["scenes"][used[0]:used[-1] + 1]}, work, ["doc"], progress)
         start = max(clip["start"] - first[used[0]], 0)
