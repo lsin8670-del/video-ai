@@ -11,6 +11,8 @@ jobs:
       matrix:
         may: ["ubuntu:24.04", "ubuntu:22.04", "debian:12", "debian:13"]
     container: ${{ matrix.may }}
+    env:
+      HOME: /root  # thư mục /github của GitHub cho tài khoản khác ghi
     steps:
       - uses: actions/checkout@v5
       - run: ./cai-dat.sh

@@ -30,6 +30,10 @@ AI viết kịch bản dùng một trong hai cách:
 Mở http://127.0.0.1:8765. Tool chỉ nhận kết nối từ chính máy này.
 Đổi cổng bằng `VIDEO_TOOL_PORT`, đổi thư mục dữ liệu bằng `VIDEO_TOOL_DATA`.
 
+Chạy trên máy chủ thì đừng mở cổng ra Internet, vì tool chưa có đăng nhập. Mở qua đường hầm SSH, hai đầu phải cùng số cổng:
+
+    ssh -N -L 8765:127.0.0.1:8765 ten@may-chu
+
 Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key và quyền đăng YouTube, đừng gửi cho người khác.
 
 ## Đăng YouTube
