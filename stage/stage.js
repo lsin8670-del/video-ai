@@ -165,9 +165,9 @@
       el("rect", { x, y, width: w, height: h, rx: 24, fill }, parent);
     }
 
-    heading() {
+    heading(room = this.tall ? 280 : 180) {
       if (!this.s.heading) return this.top;
-      const f = fit(this.s.heading, 800, this.w, this.tall ? 280 : 180, 76);
+      const f = fit(this.s.heading, 800, this.w, room, 76);
       return this.say(this.opening ?? .2, f, this.M, this.top) + (this.tall ? 52 : 34);
     }
 
@@ -329,14 +329,16 @@
     }
 
     quy_trinh() {
-      const items = this.s.items.slice(0, 5), y0 = this.heading();
+      // Khổ dọc mà từ 4 bước thì đánh số thay cho mũi tên, để chữ còn đủ to trên điện thoại.
+      const dense = this.tall && this.s.items.length > 3;
+      const items = this.s.items.slice(0, 5).map((i, k) => dense && i.label ? { ...i, label: `${k + 1}. ${i.label}` } : i), y0 = this.heading(dense ? 95 : undefined);
       if (!items.length) return;
-      const n = items.length, gap = this.tall ? 46 : 72, room = this.bottom - y0 - 20;
+      const n = items.length, gap = dense ? 22 : this.tall ? 46 : 72, room = this.bottom - y0 - 20;
       const w = this.tall ? this.w : (this.w - gap * (n - 1)) / n, h = this.tall ? Math.min((room - gap * (n - 1)) / n, 270) : Math.min(room, 520);
       const oy = y0 + (room - (this.tall ? h * n + gap * (n - 1) : h)) / 2;
       const boxes = items.map((i, k) => {
         const start = this.at(i), x = this.tall ? this.M : this.M + k * (w + gap), y = this.tall ? oy + k * (h + gap) : oy;
-        if (k) {
+        if (k && !dense) {
           const cx = this.tall ? this.W / 2 : x - gap / 2, cy = this.tall ? y - gap / 2 + 5 : y + h / 2;
           this.pop(this.wrapped(g => el("path", { d: "M-24 -5H4V-20L28 0L4 20V5H-24Z", fill: this.fg, transform: `translate(${cx} ${cy})${this.tall ? " rotate(90) scale(.66)" : ""}` }, g)), start - .1, cx, cy);
         }

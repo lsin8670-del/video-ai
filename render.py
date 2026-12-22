@@ -1,6 +1,7 @@
 """Dựng video từ kịch bản: giọng đọc, hình, phụ đề."""
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -86,6 +87,20 @@ def draw(project, timings, fmt, work, progress):
     return out
 
 
+def loudness(wav):
+    """Bộ lọc đưa giọng đọc về -14 LUFS, đỉnh dưới -1.5 dB. Đo lại sau khi lọc vì bộ chặn đỉnh làm tiếng nhỏ đi."""
+    gain, chain = 0.0, "anull"
+    for _ in range(4):
+        log = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(wav), "-af", chain + ",ebur128", "-f", "null", "-"],
+                             capture_output=True, text=True, check=True).stderr
+        off = -14 - float(re.findall(r"I:\s+(\S+) LUFS", log)[-1])
+        if abs(off) < 0.2 or off > 40:  # đã đúng mức, hoặc không có tiếng
+            break
+        gain += off
+        chain = f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.8:attack=2:release=60:level=false,aresample=48000"
+    return chain
+
+
 def srt(project, timings):
     clock = lambda s: f"{int(s // 3600):02}:{int(s // 60 % 60):02}:{int(s % 60):02},{int(s * 1000 % 1000):03}"
     out, t = [], 0.0
@@ -109,12 +124,13 @@ def build(project, folder, formats, progress):
             clips.append(clip); timings.append(timing)
         voice.release()
         voice.save(work / "voice.wav", np.concatenate(clips))
+        level = loudness(work / "voice.wav")
         part = (0.97 - VOICE) / len(formats)
         for n, f in enumerate(formats):
             picture = draw(project, timings, f, work, lambda x: progress(VOICE + part * (n + x), "Đang vẽ hình"))
             tmp = work / f"{f}-xong.mp4"
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(picture), "-i", str(work / "voice.wav"), "-map", "0:v:0", "-map", "1:a:0",
-                            "-c:v", "copy", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
+                            "-c:v", "copy", "-af", level, "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
                             "-movflags", "+faststart", str(tmp)], check=True)
             tmp.replace(folder / f"{f}.mp4")
         (folder / "phu-de.srt").write_text(srt(project, timings))
