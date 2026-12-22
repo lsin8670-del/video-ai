@@ -3,3 +3,6 @@ numpy==2.5.5
 piper-tts==1.9.2
 uvicorn==0.58.0
 vieneu==3.9.0
+faster-whisper==1.2.1
+yt-dlp==2026.12.12
+yt-dlp-ejs==0.9.0

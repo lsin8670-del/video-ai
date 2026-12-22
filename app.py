@@ -11,6 +11,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -20,6 +21,7 @@ from pydantic import AfterValidator, BaseModel, Field
 
 import art
 import render
+import shorts
 import voice
 import writer
 import youtube
@@ -173,7 +175,7 @@ def start(pid, kind, message, work):
         try:
             work(job)
             job.update(state="done", progress=1)
-        except (writer.WriterError, youtube.YouTubeError) as e:
+        except (writer.WriterError, youtube.YouTubeError, shorts.ShortsError) as e:
             job.update(state="failed", message=str(e))
         except Exception:
             logging.exception("Việc %s của %s lỗi", kind, pid)
@@ -505,6 +507,179 @@ def put_settings(body: Settings):
         new["key"] = ""
     store(DATA / "settings.json", new, 0o600)
     return get_settings()
+
+
+# ---------- cắt Shorts ----------
+CUTS, cuts_lock = DATA / "cat", Lock()
+Frame = Literal["nen_mo", "day"]
+
+
+class CutRequest(BaseModel):
+    request: str = Field(min_length=1, max_length=4000)
+    frame: Frame = "nen_mo"
+
+
+class NewCut(CutRequest):
+    url: str = Field("", max_length=2000)
+    project: str = ""
+
+
+class Name(BaseModel):
+    title: str = Field(max_length=100)
+
+
+def cut_folder(cid):
+    if not re.fullmatch(r"[0-9a-f]{12}", cid) or not (CUTS / cid / "cat.json").exists():
+        raise HTTPException(404, "Không tìm thấy video này.")
+    return CUTS / cid
+
+
+def load_cut(cid):
+    return json.loads((cut_folder(cid) / "cat.json").read_text())
+
+
+def change_cut(cid, change):
+    with cuts_lock:  # đổi tiêu đề trong lúc đang cắt không được ghi đè lên nhau
+        c = load_cut(cid)
+        change(c)
+        store(CUTS / cid / "cat.json", c)
+    return c
+
+
+def view_cut(cid):
+    return {**load_cut(cid), "job": jobs.get(cid)}
+
+
+def cut_source(c):
+    path = DATA / c["project"] / "ngang.mp4" if c["project"] else CUTS / c["id"] / "nguon.mp4"
+    if not path.exists():
+        raise shorts.ShortsError("Video gốc không còn trên máy chủ.")
+    return path
+
+
+def cut_work(cid, body, job):
+    home, c = cut_folder(cid), load_cut(cid)
+    step = lambda text: lambda x: job.update(progress=round(x, 3), message=text)
+    if not c["project"] and not (home / "nguon.mp4").exists():
+        job["message"] = "Đang tải video"
+        title = shorts.fetch(c["url"], home, step("Đang tải video"))
+        c = change_cut(cid, lambda c: c.update(title=title or c["url"]))
+    source = cut_source(c)
+    length, width, height = shorts.probe(source)
+    c = change_cut(cid, lambda c: c.update(seconds=length))
+    project = load(c["project"]) if c["project"] else None
+    clips = shorts.ranges(body.request)
+    if clips is None:
+        job.update(progress=0, message="Đang nghe lời trong video")
+        lines = shorts.cues((DATA / c["project"] / "phu-de.srt").read_text()) if project and (DATA / c["project"] / "phu-de.srt").exists() else shorts.transcript(source, home, c["url"], length, step("Đang nghe lời trong video"))
+        job.update(progress=0, message="AI đang tìm đoạn cần cắt")
+        clips = shorts.choose(body.request, lines, settings())
+    many = len(clips) > 1
+    clips = [{"id": secrets.token_hex(4), "posts": [], **x, "title": x["title"] or (f"{c['title'][:85]} (phần {n})" if many else c["title"][:100])} for n, x in enumerate(shorts.check(clips, length), 1)]
+    for n, clip in enumerate(clips):
+        text = f"Đang cắt đoạn {n + 1}/{len(clips)}" if many else "Đang cắt"
+        job.update(progress=round(n / len(clips), 3), message=text)
+        out = home / f"{clip['id']}.mp4"
+        if not (project and shorts.redraw(project, DATA / c["project"], clip, out, home / "ve", lambda x, m: job.update(progress=round((n + x) / len(clips), 3), message=text))):
+            shorts.encode(source, out, clip["start"], clip["end"], shorts.reframe(width, height, body.frame))
+        change_cut(cid, lambda c: c["clips"].append(clip))
+
+
+@app.get("/api/cuts")
+def cuts():
+    items = [load_cut(f.parent.name) for f in CUTS.glob("*/cat.json")]
+    return [{**{k: c[k] for k in ("id", "title", "url", "created", "seconds")}, "clips": len(c["clips"]), "running": jobs.get(c["id"], {}).get("state") == "running"} for c in sorted(items, key=lambda c: -c["created"])]
+
+
+@app.post("/api/cuts")
+def new_cut(body: NewCut):
+    url, pid = body.url.strip(), body.project
+    if url and (vid := shorts.video_id(url)):  # video đăng từ tool này thì dùng luôn bản gốc, kể cả khi đang riêng tư
+        pid = next((f.parent.name for f in DATA.glob("*/project.json") if any(p["format"] == "ngang" and p["url"].endswith("/" + vid) for p in load(f.parent.name)["posts"])), pid)
+    if pid and not (folder(pid) / "ngang.mp4").exists():
+        raise HTTPException(422, "Video này chưa có bản ngang để cắt.")
+    if not pid and not url:
+        raise HTTPException(422, "Hãy dán đường dẫn video.")
+    cid = secrets.token_hex(6)
+    (CUTS / cid).mkdir(parents=True)
+    store(CUTS / cid / "cat.json", {"id": cid, "created": time.time(), "url": url, "project": pid, "title": load(pid)["title"] if pid else url, "seconds": 0, "clips": []})
+    start(cid, "cut", "Đang chờ tới lượt", lambda job: cut_work(cid, body, job))
+    return view_cut(cid)
+
+
+@app.get("/api/cuts/{cid}")
+def read_cut(cid: str):
+    return view_cut(cid)
+
+
+@app.post("/api/cuts/{cid}/clips")
+def more_clips(cid: str, body: CutRequest):
+    cut_folder(cid)
+    start(cid, "cut", "Đang chờ tới lượt", lambda job: cut_work(cid, body, job))
+    return view_cut(cid)
+
+
+@app.delete("/api/cuts/{cid}")
+def remove_cut(cid: str):
+    busy(cid)
+    shutil.rmtree(cut_folder(cid))
+    jobs.pop(cid, None)
+    return {}
+
+
+def clip_of(c, clip):
+    found = next((x for x in c["clips"] if x["id"] == clip), None)
+    if not found:
+        raise HTTPException(404, "Không tìm thấy đoạn này.")
+    return found
+
+
+@app.put("/api/cuts/{cid}/clips/{clip}")
+def rename_clip(cid: str, clip: str, body: Name):
+    change_cut(cid, lambda c: clip_of(c, clip).update(title=body.title.strip() or clip_of(c, clip)["title"]))
+    return view_cut(cid)
+
+
+@app.delete("/api/cuts/{cid}/clips/{clip}")
+def remove_clip(cid: str, clip: str):
+    busy(cid)
+    change_cut(cid, lambda c: c["clips"].remove(clip_of(c, clip)))
+    (CUTS / cid / f"{clip}.mp4").unlink(missing_ok=True)
+    return view_cut(cid)
+
+
+@app.post("/api/cuts/{cid}/clips/{clip}/youtube")
+def post_clip(cid: str, clip: str, body: Post):
+    channel = channel_of(body.channel)
+    clip_of(load_cut(cid), clip)
+
+    def work(job):
+        c = load_cut(cid)
+        project = load(c["project"]) if c["project"] else None
+        title = clip_of(c, clip)["title"]
+        lang = project["lang"] if project else "vi" if re.search("[à-ỹđ]", title.lower()) else "en"
+        about = {"title": title, "description": "#Shorts", "tags": project["tags"] if project else [], "style": "nguoi_que", "lang": lang}
+        full = next((p["url"] for p in project["posts"] if p["format"] == "ngang" and p["privacy"] != "private"), "") if project else ""
+        if full:
+            about["description"] = f"{'Xem bản đầy đủ' if lang == 'vi' else 'Watch the full story'}: {full}\n\n#Shorts"
+        job["message"] = f"Đang đăng lên {channel['title']}"
+        video = youtube.upload(youtube_file()["client"], channel, CUTS / cid / f"{clip}.mp4", youtube.details(about, body.privacy, body.kids), lambda x: job.update(progress=round(x, 3)))
+        change_cut(cid, lambda c: clip_of(c, clip)["posts"].append({"channel": channel["title"], "privacy": body.privacy, "url": "https://youtu.be/" + video, "at": time.time()}))
+    start(cid, "post", "Đang chờ tới lượt đăng", work)
+    return view_cut(cid)
+
+
+@app.get("/api/cuts/{cid}/files/{name}")
+def cut_file(cid: str, name: str, tai: bool = False):
+    c, path = load_cut(cid), cut_folder(cid)
+    if name == "nguon.mp4":
+        try:
+            return FileResponse(cut_source(c))
+        except shorts.ShortsError as e:
+            raise HTTPException(404, str(e))
+    clip = clip_of(c, name.removesuffix(".mp4"))
+    title = re.sub(r"[^\w\- ]", "", clip["title"]).strip() or "shorts"
+    return FileResponse(path / f"{clip['id']}.mp4", filename=f"{title}.mp4" if tai else None)
 
 
 app.mount("/stage", StaticFiles(directory=ROOT / "stage"))

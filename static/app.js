@@ -39,7 +39,7 @@ function el(tag, props = {}, ...kids) {
 const ICONS = {
   play: "M7 4.500v15l12-7.500z", pause: "M8 5v14M16 5v14", plus: "M12 5v14M5 12h14", close: "M6 6l12 12M18 6 6 18", back: "M14.500 5.500 8 12l6.500 6.500", up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6",
   trash: "M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5", again: "M19 12a7 7 0 1 1-2.200-5.100M19 4v4h-4", film: "M4 5h16v14H4zM8 5v14M16 5v14M4 9.700h4M4 14.300h4M16 9.700h4M16 14.300h4", ear: "M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6",
-  lock: "M6 10.500h12v9H6zM8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500M12 14v2", gear: "M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800", tube: "M3.500 8.500c0-2 1-3 3-3h11c2 0 3 1 3 3v7c0 2-1 3-3 3h-11c-2 0-3-1-3-3zM10.500 9.500v5l4-2.500z",
+  scissors: "M6.500 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM6.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8.500 8 20 18M8.500 16 20 6", lock: "M6 10.500h12v9H6zM8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500M12 14v2", gear: "M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800", tube: "M3.500 8.500c0-2 1-3 3-3h11c2 0 3 1 3 3v7c0 2-1 3-3 3h-11c-2 0-3-1-3-3zM10.500 9.500v5l4-2.500z",
   exit: "M10 4.500H5v15h5M15 8l4 4-4 4M19 12H9.500", load: "M12 4a8 8 0 1 0 8 8", copy: "M9 9h10v10H9zM15 9V5H5v10h4", save: "M12 4v11M7 10.500l5 5 5-5M5 20h14", send: "M12 20V8M7 12.500l5-5 5 5M5 4h14", image: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01",
 };
 function icon(name) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); s.append(p); return s; }
@@ -134,7 +134,7 @@ function voicePick(value, onchange, label, none) {
 }
 
 /* ---------- trang đầu ---------- */
-const topBar = () => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), "Xưởng video"), el("span", { className: "grow" }), button("tube", "quiet", openTube, "YouTube"), button("gear", "quiet", openSettings, "Cài đặt AI"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
+const topBar = here => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), el("span", {}, "Xưởng video")), el("nav", { className: "places" }, [["", "Làm video"], ["cat", "Cắt Shorts"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v))), el("span", { className: "grow" }), button("tube", "quiet", openTube, "YouTube"), button("gear", "quiet", openSettings, "Cài đặt AI"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
 const DEMO = {
   so_do: { style: "so_do", theme: "vang", lang: "vi", host: "nu", art: {}, scenes: [{ kind: "so_lon", heading: "Số người xem mỗi tháng", icon: "", mood: "bat_ngo", items: [{ label: "", value: 72, suffix: "%", note: "", icon: "", line: 1 }], source: "", lines: ["Bảy mươi hai phần trăm xem trên điện thoại."] }] },
   nguoi_que: { style: "nguoi_que", theme: "vang", lang: "vi", host: "nu", art: {}, cast: [{ name: "a", look: "nu", shirt: "do" }, { name: "b", look: "nam", shirt: "xanh" }], scenes: [{ place: "pho", light: "chieu", weather: "tanh", heading: "", items: [], source: "", lines: ["Chiều hôm đó, họ gặp lại nhau."], beats: [{ who: "a", line: 1, do: "vay", pos: 2, mood: "vui", talk: false, icon: "" }, { who: "b", line: 1, do: "dung", pos: 4, mood: "bat_ngo", talk: false, icon: "" }] }] },
@@ -178,7 +178,7 @@ async function home() {
   }), "Viết kịch bản");
   styled(); count();
   const library = el("section", { className: "library" });
-  app.className = ""; app.replaceChildren(topBar(), el("main", { className: "home" }, el("h1", {}, "Đưa nội dung, nhận video"),
+  app.className = ""; app.replaceChildren(topBar(""), el("main", { className: "home" }, el("h1", {}, "Đưa nội dung, nhận video"),
     el("div", { className: "compose" }, el("div", { className: "paper" }, text, el("div", { className: "row" }, words, go)),
       el("div", { className: "options" }, styles, titled("Độ dài, tính bằng phút", length), el("div", { className: "pair" }, field("Đăng ở", platform), titled("Khổ video", shape)), reader, el("div", { className: "pair" }, field("Giọng văn", tone), field("Ngôn ngữ", lang)), extras)), library));
   const items = await api("/projects");
@@ -404,6 +404,82 @@ async function rewrite() {
   project = await api(`/projects/${project.id}/write`, "POST"); at = 0; draw(); watch();
 }
 
+/* ---------- cắt Shorts ---------- */
+const FRAMES = { nen_mo: "Đủ hình, nền mờ", day: "Kín khung, cắt hai bên" };
+const ASK = "2:10 - 2:55\n5:00 - 5:40 Tiêu đề của đoạn\n\nHoặc tả bằng lời: cắt đoạn Linh ngất xỉu, chọn 3 đoạn hồi hộp nhất";
+const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const frameChoice = now => { const box = titled("Khung dọc", segment("Khung dọc", FRAMES, now.frame, v => now.frame = localStorage.frame = v)); return box; };
+const REDRAWN = "Video làm bằng tool này được vẽ lại theo khổ dọc, nên không phải chọn khung.";
+let cut;
+async function cutsPage() {
+  document.title = "Cắt Shorts - Xưởng video";
+  const [items, films] = await Promise.all([api("/cuts"), api("/projects")]);
+  const mine = films.filter(p => p.videos.includes("ngang")), now = { frame: localStorage.frame || "nen_mo" };
+  const url = el("input", { type: "url", inputMode: "url", placeholder: "https://www.youtube.com/watch?v=...", maxLength: 2000, oninput: () => { if (url.value) from.value = ""; show(); } });
+  const from = select({ "": "Không, dùng đường dẫn ở trên", ...Object.fromEntries(mine.map(p => [p.id, `${p.title} (${clock(p.seconds)})`])) }, "", () => { if (from.value) url.value = ""; show(); });
+  const request = el("textarea", { rows: 6, maxLength: 4000, placeholder: ASK }), frame = frameChoice(now), note = el("p", { className: "hint" }, REDRAWN);
+  const show = () => { frame.hidden = !!from.value; note.hidden = !from.value; };
+  const go = button("scissors", "main", guard(async () => {
+    if (!url.value.trim() && !from.value) { url.focus(); throw new Error("Hãy dán đường dẫn video."); }
+    if (!request.value.trim()) { request.focus(); throw new Error("Hãy ghi phần cần cắt."); }
+    go.disabled = true;
+    try { location.hash = "cat/" + (await api("/cuts", "POST", { url: url.value.trim(), project: from.value, request: request.value, frame: now.frame })).id; } finally { go.disabled = false; }
+  }), "Cắt");
+  show();
+  app.className = ""; app.replaceChildren(topBar("cat"), el("main", { className: "home narrow" }, el("h1", {}, "Cắt Shorts từ video dài"),
+    el("div", { className: "card stack" }, field("Đường dẫn video", url), mine.length > 0 && field("Hoặc lấy video đã làm", from), field("Cắt phần nào", request), frame, note,
+      el("div", { className: "row" }, el("p", { className: "hint grow" }, "Chỉ dùng video của bạn hoặc video bạn được phép dùng lại."), go)),
+    items.length > 0 && el("section", { className: "library" }, el("h2", {}, "Đã cắt"), el("ul", { className: "rows" }, items.map(c => el("li", {}, el("a", { href: "#cat/" + c.id }, el("b", {}, c.title),
+      el("span", { className: "hint" }, el("i", { className: "state " + (c.running ? "run" : c.clips ? "done" : "") }), c.running ? "Đang xử lý" : c.clips ? `${c.clips} đoạn` : "Chưa có đoạn nào", c.seconds ? `, video dài ${clock(c.seconds)}` : "")),
+      button("trash", "quiet", guard(async () => { if (await confirmed("Xoá video này?", `Video đã tải về và ${c.clips} đoạn đã cắt sẽ mất hẳn.`, "Xoá")) { await api("/cuts/" + c.id, "DELETE"); cutsPage(); } }), "", { disabled: c.running, title: "Xoá", "aria-label": "Xoá " + c.title })))))));
+}
+function drawCut() {
+  const busy = cut.job?.state === "running", path = `/api/cuts/${cut.id}/files/`, now = { frame: localStorage.frame || "nen_mo" };
+  document.title = `${cut.title} - Xưởng video`;
+  const typed = document.getElementById("request")?.value || "", old = document.querySelector(".source-video"), y = scrollY;
+  const player = cut.seconds ? (old || el("video", { className: "source-video", controls: true, preload: "metadata", src: path + "nguon.mp4" })) : null;
+  const request = el("textarea", { id: "request", rows: 6, maxLength: 4000, placeholder: ASK, value: typed });
+  let first = null;
+  const mark = end => () => { // ghi thời điểm đang xem vào ô yêu cầu
+    const t = stamp(player.currentTime), text = request.value.replace(/\s+$/, "");
+    if (!end) { first = player.currentTime; request.value = (text ? text + "\n" : "") + t + " - "; }
+    else if (/\d:\d{2} -$/.test(text)) request.value = text + " " + t;
+    else toast("Hãy bấm Bắt đầu từ đây trước.");
+  };
+  const state = busy ? el("div", { className: "card stack", role: "status" }, el("div", { className: "row" }, el("b", { className: "grow" }, cut.job.message), cut.job.progress > 0 && el("span", { className: "percent" }, Math.round(cut.job.progress * 100) + "%")),
+    el("div", { className: "meter" + (cut.job.progress ? "" : " idle") }, el("i", { style: cut.job.progress ? `width:${cut.job.progress * 100}%` : "" }))) : cut.job?.state === "failed" && el("p", { className: "error", role: "alert" }, cut.job.message);
+  const again = (cut.seconds || !busy) && el("div", { className: "stack" }, field("Cắt thêm phần khác", request), !cut.project && frameChoice(now),
+    el("div", { className: "row end" }, button("scissors", "main", guard(async () => { if (!request.value.trim()) { request.focus(); throw new Error("Hãy ghi phần cần cắt."); } cut = await api(`/cuts/${cut.id}/clips`, "POST", { request: request.value, frame: now.frame }); request.value = ""; drawCut(); watchCut(); }), "Cắt", { disabled: busy })));
+  const clips = [...cut.clips].reverse().map(c => el("article", { className: "clip" }, document.getElementById("v" + c.id) || el("video", { id: "v" + c.id, controls: true, preload: "metadata", playsInline: true, src: `${path}${c.id}.mp4` }), el("div", { className: "stack" },
+    el("textarea", { value: c.title, rows: 2, maxLength: 100, "aria-label": "Tiêu đề", onchange: guard(async e => { const got = await api(`/cuts/${cut.id}/clips/${c.id}`, "PUT", { title: e.target.value }); c.title = e.target.value = got.clips.find(x => x.id === c.id).title; toast("Đã lưu tiêu đề."); }) }),
+    el("p", { className: "hint" }, `${stamp(c.start)} - ${stamp(c.end)}, dài ${Math.round(c.end - c.start)} giây`), c.end - c.start > 180 && el("p", { className: "warn" }, "Dài hơn 3 phút nên YouTube không nhận là Shorts."),
+    el("div", { className: "row" }, tube.channels.length ? button("send", "main", () => postClip(c), "Đăng", { disabled: busy }) : button("tube", "main", openTube, "Nối kênh"), button("save", "", () => el("a", { href: `${path}${c.id}.mp4?tai=true` }).click(), "Tải"), el("span", { className: "grow" }),
+      button("trash", "quiet", guard(async () => { if (await confirmed("Xoá đoạn này?", c.title, "Xoá")) { cut = await api(`/cuts/${cut.id}/clips/${c.id}`, "DELETE"); drawCut(); } }), "", { disabled: busy, title: "Xoá đoạn", "aria-label": "Xoá " + c.title })),
+    c.posts.map(p => el("p", { className: "hint" }, `${PRIVACY[p.privacy]} trên ${p.channel}. `, el("a", { href: p.url, target: "_blank", rel: "noopener" }, "Xem trên YouTube"))))));
+  app.className = ""; app.replaceChildren(topBar("cat"), el("main", { className: "home" }, el("a", { href: "#cat", className: "crumb" }, icon("back"), "Cắt Shorts"), el("h1", {}, cut.title),
+    el("div", { className: player ? "bench" : "narrow stack" }, player && el("div", { className: "stack" }, player, el("div", { className: "row" }, button(null, "", mark(false), "Bắt đầu từ đây"), button(null, "", mark(true), "Kết thúc ở đây"), el("span", { className: "hint" }, "Lấy thời điểm đang xem"))), el("div", { className: "stack" }, state, again)),
+    clips.length > 0 && el("section", { className: "library" }, el("h2", {}, "Các đoạn đã cắt"), el("div", { className: "clips" }, clips))));
+  scrollTo(0, y);
+}
+function postClip(c) {
+  sheet("Đăng Shorts lên YouTube", close => { const options = postOptions(); return [el("b", {}, c.title), c.posts.length > 0 && el("p", { className: "warn" }, "Đoạn này đã đăng rồi. Đăng tiếp sẽ tạo thêm một video mới trên kênh."), options.nodes,
+    el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), working("send", "Đăng", async () => { cut = await api(`/cuts/${cut.id}/clips/${c.id}/youtube`, "POST", options.value()); close(); drawCut(); watchCut(); }))]; });
+}
+function watchCut() {
+  clearTimeout(poll);
+  if (cut?.job?.state !== "running") return;
+  const id = cut.id;
+  poll = setTimeout(async () => {
+    try {
+      const c = await api("/cuts/" + id);
+      if (location.hash !== "#cat/" + id) return;
+      const was = JSON.stringify(cut); cut = c;
+      if (JSON.stringify(c) !== was && !document.activeElement?.matches(".clip textarea")) drawCut();
+    } catch (e) { toast(e.message); }
+    watchCut();
+  }, 1000);
+}
+
 /* ---------- khung ---------- */
 function waiting() {
   const j = project.job, has = project.scenes.length;
@@ -448,6 +524,8 @@ async function route() {
     if (!voices.length) [voices, tube, account] = await Promise.all([api("/voices"), api("/youtube"), api("/account"), Stage.ready()]);
     nearby.disconnect();
     if (!id) { project = undefined; await home(); return; }
+    if (id === "cat") { project = undefined; await cutsPage(); return; }
+    if (id.startsWith("cat/")) { project = undefined; cut = await api("/cuts/" + id.slice(4)); drawCut(); scrollTo(0, 0); watchCut(); return; }
     project = await api("/projects/" + id);
     view = project.formats[0]; at = 0; open = null; tab = Object.keys(project.videos).length || project.job?.kind === "render" ? "video" : "script";
     draw(); scrollTo(0, 0); watch();
@@ -485,7 +563,7 @@ function showTube(client = !tube.ready) {
   document.getElementById("change-client").hidden = client;
   document.getElementById("channels").replaceChildren(...tube.channels.map(c => el("li", {}, el("b", { className: "grow" }, c.title), button(null, "quiet danger", guard(async () => {
     if (!await confirmed(`Ngắt kênh ${c.title}?`, "Tool sẽ không đăng lên kênh này nữa. Video đã đăng vẫn còn.", "Ngắt")) return;
-    tube = await api("/youtube/" + encodeURIComponent(c.id), "DELETE"); showTube(); if (project) draw();
+    tube = await api("/youtube/" + encodeURIComponent(c.id), "DELETE"); showTube(); if (project) draw(); else if (location.hash.startsWith("#cat/")) drawCut();
   }), "Ngắt"))));
 }
 const tubeTry = fn => async e => { e.preventDefault(); try { await fn(); } catch (err) { tubeProblem.textContent = err.message; tubeProblem.hidden = false; } };

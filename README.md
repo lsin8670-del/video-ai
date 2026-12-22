@@ -41,6 +41,10 @@ Muốn mở ra Internet thì đặt mật khẩu, đặt tool sau Caddy để c�
 
 Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key và quyền đăng YouTube, đừng gửi cho người khác.
 
+## Cắt Shorts
+
+Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, ghi phần cần cắt bằng mốc thời gian (`2:10 - 2:55`) hoặc tả bằng lời. Video do tool làm được vẽ lại theo khổ dọc. Video khác được đặt trên nền mờ hoặc phóng kín khung. Khi tả bằng lời, tool đọc phụ đề có sẵn hoặc nghe bằng Whisper (tải khoảng 480 MB ở lần đầu). Chỉ dùng video của bạn hoặc được phép dùng lại. YouTube đổi cách tải thì cập nhật `yt-dlp`.
+
 ## Đăng YouTube
 
 Bấm "Kênh YouTube" trên trang và làm theo các bước để tạo Client ID của Google (một lần), rồi nối kênh. Quyền đăng nằm trong `data/youtube.json`, chỉ tài khoản của bạn trên máy đọc được. TikTok không cấp quyền đăng tự động cho công cụ cá nhân, nên nút "Đăng TikTok" chép mô tả, tải video và mở trang đăng của TikTok.
@@ -50,6 +54,7 @@ Bấm "Kênh YouTube" trên trang và làm theo các bước để tạo Client 
 - `login.py`: mật khẩu và phiên đăng nhập.
 - `youtube.py`: nối kênh và đăng video.
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
+- `shorts.py`, `nghe.py`: tải video, tìm và cắt đoạn, nghe lời.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
