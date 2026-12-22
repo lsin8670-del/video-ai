@@ -7,26 +7,30 @@ Có hai kiểu video:
 - **Sơ đồ động**: chữ, số liệu, biểu đồ, hình minh hoạ và nhân vật dẫn chuyện.
 - **Kể chuyện người que**: người que vẽ tay diễn lại câu chuyện trong các bối cảnh, có thời tiết và tiếng động. AI chọn nhân vật, bối cảnh và hành động theo từng câu, sửa được trên trang.
 
+## Cài đặt
+
+Cần Ubuntu hoặc Debian 64-bit, 8 GB RAM trở lên và khoảng 5 GB ổ đĩa. Trên Windows, mở PowerShell chạy `wsl --install -d Ubuntu`, khởi động lại máy, rồi làm các bước dưới đây trong cửa sổ Ubuntu.
+
+    sudo apt install -y git
+    git clone https://github.com/lsin8670-del/video-ai.git
+    cd video-ai
+    ./cai-dat.sh
+
+Script tự cài ffmpeg, Node, Python, trình duyệt dựng hình và giọng đọc. Bị ngắt giữa chừng thì chạy lại.
+
+AI viết kịch bản dùng một trong hai cách:
+
+- [Claude Code](https://code.claude.com/docs/en/setup) đã đăng nhập trên máy đó.
+- Endpoint tương thích OpenAI và API key, nhập trong "Cài đặt AI" trên trang.
+
 ## Chạy
 
-    .venv/bin/python app.py
+    ./chay.sh
 
 Mở http://127.0.0.1:8765. Tool chỉ nhận kết nối từ chính máy này.
 Đổi cổng bằng `VIDEO_TOOL_PORT`, đổi thư mục dữ liệu bằng `VIDEO_TOOL_DATA`.
 
-AI viết kịch bản dùng Claude Code đã đăng nhập trên máy, hoặc endpoint tương thích OpenAI nhập trong "Cài đặt AI".
-
-## Cài mới
-
-    uv venv -p 3.12 .venv
-    uv pip install --python .venv/bin/python -r requirements.txt
-    npm install
-
-Cần `ffmpeg`, Node 22 trở lên và Google Chrome. Giọng Việt (VieNeu-TTS v3 Turbo, khoảng 700 MB) tự tải về `voices/hf` ở lần đọc đầu tiên. Giọng Anh (Piper en_US-ljspeech-high) tải một lần:
-
-    mkdir -p voices
-    U=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/high/en_US-ljspeech-high.onnx
-    curl -L $U -o voices/en.onnx && curl -L $U.json -o voices/en.onnx.json
+Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key và quyền đăng YouTube, đừng gửi cho người khác.
 
 ## Đăng YouTube
 
@@ -44,7 +48,7 @@ Bấm "Kênh YouTube" trên trang và làm theo các bước để tạo Client 
 - `app.py`, `static/`: máy chủ và giao diện.
 - `data/<mã>/`: kịch bản và video của từng lần làm.
 
-Chạy test (cần `playwright` trong `.venv` và Google Chrome): `.venv/bin/python -m unittest discover -s tests`
+Chạy test: cài Google Chrome, `uv pip install --python .venv/bin/python playwright`, rồi `.venv/bin/python -m unittest discover -s tests`
 
 ## Giấy phép
 

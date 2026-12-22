@@ -1,5 +1,5 @@
-fastapi
-numpy
-piper-tts
-uvicorn
-vieneu
+fastapi==0.168.4
+numpy==2.5.5
+piper-tts==1.9.2
+uvicorn==0.58.0
+vieneu==3.9.0

@@ -15,7 +15,8 @@ ROOT = Path(__file__).parent
 MODELS = ROOT / "voices"
 SR = 48000
 os.environ["HF_HOME"] = str(MODELS / "hf")
-if (MODELS / "hf" / "hub").exists():
+READY = MODELS / "hf" / "da-tai-xong"  # chỉ có sau lần đọc đầu tiên, để tải dở thì lần sau tải tiếp
+if READY.exists():
     os.environ["HF_HUB_OFFLINE"] = "1"
 
 # Giọng có sẵn của VieNeu-TTS v3 Turbo: tên -> (giới tính, miền, phong cách)
@@ -64,7 +65,9 @@ def _generate(text, lang, name):
         if "vi" not in _loaded:
             from vieneu import Vieneu
             _loaded["vi"] = Vieneu()
-        return _loaded["vi"].infer(text, voice=name)
+        audio = _loaded["vi"].infer(text, voice=name)
+        READY.touch()
+        return audio
 
 
 def cached(folder, text, lang, name):
