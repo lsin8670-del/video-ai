@@ -18,12 +18,15 @@ svg { display: block; }
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="{{SECONDS}}" data-fps="30" data-width="{{W}}" data-height="{{H}}"></div>
 <script>
-const clock = { t: 0 }, film = { draw() {} };
-window.__timelines = { main: gsap.timeline({ paused: true }).to(clock, { t: {{SECONDS}}, duration: {{SECONDS}}, ease: "none", onUpdate: () => film.draw(clock.t) }) };
+// HyperFrames chờ cờ này tắt rồi mới chụp khung đầu tiên, vì phải có phông chữ mới đo được chữ.
+window.__timelines = {}; window.__hfTimelinesBuilding = true;
 Stage.ready().then(() => {
-  Object.assign(film, Stage.film(VIDEO.project, VIDEO.timings, VIDEO.fmt));
+  const film = Stage.film(VIDEO.project, VIDEO.timings, VIDEO.fmt), clock = { t: 0 };
   document.getElementById("root").append(film.svg);
-  film.draw(clock.t);
+  film.draw(0);
+  window.__timelines.main = gsap.timeline({ paused: true }).to(clock, { t: {{SECONDS}}, duration: {{SECONDS}}, ease: "none", onUpdate: () => film.draw(clock.t) });
+  window.__hfTimelinesBuilding = false;
+  dispatchEvent(new Event("hf-timelines-built"));
 });
 </script>
 </body>

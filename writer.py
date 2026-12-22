@@ -7,6 +7,8 @@ import tempfile
 import urllib.error
 import urllib.request
 
+import art
+
 NUM = r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?"
 
 KINDS = {
@@ -17,6 +19,11 @@ KINDS = {
     "danh_sach": "danh sách đánh số 2-4 ý, label ngắn, note giải thích",
     "so_sanh": "đúng 2 bên đối lập, mỗi bên một item có label và note",
     "quy_trinh": "2-5 bước nối tiếp nhau, label rất ngắn",
+    "minh_hoa": "1-4 hình vẽ lớn có tên bên dưới, cho người xem thấy vật hoặc việc đang nói. Mỗi item phải có icon, label rất ngắn",
+}
+MOODS = {
+    "binh_thuong": "đang nói chuyện", "vui": "tin tốt, lời chào kết", "chi": "chỉ vào điều cần nhớ", "lo": "rủi ro, sự cố",
+    "nghi": "câu hỏi, cân nhắc", "bat_ngo": "con số hoặc sự thật bất ngờ", "khong": "ẩn nhân vật ở khổ ngang để hình rộng hơn",
 }
 LENGTHS = {"ngan": (4, 6, "30-50 giây, 70-120 từ"), "vua": (7, 9, "80-110 giây, 190-270 từ"), "dai": (11, 15, "3-4 phút, 450-600 từ")}
 
@@ -32,9 +39,9 @@ TONES = {
     "ke_chuyen": "kể chuyện: có tình huống, diễn biến và kết quả, chỉ dùng chi tiết có trong nội dung",
 }
 
-ITEM = {"type": "object", "additionalProperties": False, "required": ["label", "value", "suffix", "note", "line"],
+ITEM = {"type": "object", "additionalProperties": False, "required": ["label", "value", "suffix", "note", "icon", "line"],
         "properties": {"label": {"type": "string"}, "value": {"type": ["number", "null"]}, "suffix": {"type": "string"},
-                       "note": {"type": "string"}, "line": {"type": "integer"}}}
+                       "note": {"type": "string"}, "icon": {"type": "string"}, "line": {"type": "integer"}}}
 SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["title", "description", "tags", "caption", "say", "scenes"],
     "properties": {
@@ -43,8 +50,9 @@ SCHEMA = {
         "say": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["word", "spoken"],
                                            "properties": {"word": {"type": "string"}, "spoken": {"type": "string"}}}},
         "scenes": {"type": "array", "items": {
-            "type": "object", "additionalProperties": False, "required": ["kind", "heading", "items", "source", "lines"],
+            "type": "object", "additionalProperties": False, "required": ["kind", "heading", "icon", "mood", "items", "source", "lines"],
             "properties": {"kind": {"enum": list(KINDS)}, "heading": {"type": "string"}, "source": {"type": "string"},
+                           "icon": {"type": "string"}, "mood": {"enum": list(MOODS)},
                            "items": {"type": "array", "items": ITEM}, "lines": {"type": "array", "items": {"type": "string"}}}}},
     },
 }
@@ -64,6 +72,8 @@ class WriterError(Exception):
 def system_prompt(lang, length, platform, tone):
     lo, hi, words = LENGTHS[length]
     kinds = "\n".join(f"- {k}: {v}" for k, v in KINDS.items())
+    moods = ", ".join(f"{k} ({v})" for k, v in MOODS.items())
+    own = ", ".join(f"{k} ({name})" for k, (name, _) in art.OWN.items())
     language = "tiếng Việt" if lang == "vi" else "tiếng Anh (English), kể cả heading, items, title, description"
     spoken = ("say: chỉ những tên riêng và chữ viết tắt trong lines mà máy dễ đọc sai, kèm phiên âm bằng âm tiết tiếng Việt, "
               "ví dụ Ceph -> Xép, RAID -> rết. Giọng đọc đã tự đọc đúng số, ngày, %, đơn vị, AI, IT, USD, GPU và từ tiếng Anh thông dụng nên không đưa vào." if lang == "vi" else "say: để mảng rỗng.")
@@ -90,7 +100,12 @@ Chọn kiểu đúng với nội dung và thay đổi kiểu giữa các cảnh 
 Chữ trên hình:
 - heading tối đa 8 từ. label tối đa 6 từ. note tối đa 10 từ hoặc rỗng. Chữ trên hình bổ sung cho lời đọc, không chép nguyên câu.
 - value là số để vẽ, null nếu không có. suffix là đơn vị, ví dụ "%", "triệu đồng", hoặc rỗng. Không viết lại số trong label.
-- line: item hiện ra ở câu thứ mấy của cảnh, tính từ 1, đúng lúc lời đọc nhắc tới nó.
+- line: item hiện ra ở câu thứ mấy của cảnh, tính từ 1, đúng lúc lời đọc nhắc tới nó. Item đầu tiên hiện ở câu 1.
+
+Hình minh hoạ và nhân vật dẫn chuyện:
+- icon: một emoji duy nhất, hoặc một trong các tên {own}. Chọn vật cụ thể mà lời đọc đang nhắc tới, không chọn ký hiệu chung chung, không dùng cờ. Không có hình nào đúng thì để chuỗi rỗng.
+- icon của cảnh là hình nhân vật đang nghĩ tới, cảnh nào cũng nên có. icon của item minh hoạ riêng item đó, các item trong một cảnh nên khác hình nhau, trừ khi chúng cùng là một loại vật.
+- mood: nét mặt và cử chỉ của nhân vật, đúng với ý của cảnh và thay đổi giữa các cảnh: {moods}. Ở khổ ngang nhân vật chỉ xuất hiện trong tieu_de, so_lon, danh_sach, phan_tram, cot.
 
 {spoken}
 title, description, tags: dùng khi đăng YouTube. Tiêu đề dưới 70 ký tự, nói đúng nội dung, không giật tít. Mô tả 2-3 câu. 5-8 thẻ không có dấu #.
@@ -157,11 +172,12 @@ def clean(script):
             v = float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15 else None
             line = it.get("line") if isinstance(it.get("line"), int) else 1
             item = {"label": text(it.get("label"), 90), "value": v, "suffix": text(it.get("suffix"), 30),
-                    "note": text(it.get("note"), 140), "line": min(max(line, 1), len(lines))}
+                    "note": text(it.get("note"), 140), "icon": art.known(it.get("icon")), "line": min(max(line, 1), len(lines))}
             if item["label"] or item["note"] or v is not None:
                 items.append(item)
         kind = s.get("kind") if s.get("kind") in KINDS else "tieu_de"
-        scenes.append({"kind": kind, "heading": text(s.get("heading"), 120), "items": items,
+        mood = s.get("mood") if s.get("mood") in MOODS else "khong"
+        scenes.append({"kind": kind, "heading": text(s.get("heading"), 120), "icon": art.known(s.get("icon")), "mood": mood, "items": items,
                        "source": text(s.get("source"), 140), "lines": lines})
     return {"title": text(script.get("title"), 100), "description": str(script.get("description") or "").replace("—", "-").strip()[:3000],
             "caption": text(script.get("caption"), 2000),
@@ -187,4 +203,9 @@ def write(content, cfg, lang="vi", length="vua", platform="youtube", tone="gan_g
     script = clean(raw)
     if not script["scenes"]:
         raise WriterError("AI không tạo được cảnh nào. Hãy đưa nội dung dài hơn.")
+    for s in script["scenes"]:
+        first = min((i["line"] for i in s["items"]), default=1)
+        for i in s["items"]:
+            if i["line"] == first and s["kind"] != "tieu_de":
+                i["line"] = 1  # đừng để hình trống suốt câu đầu
     return script

@@ -1,6 +1,5 @@
 """Máy chủ web của Xưởng video. Chỉ nghe trên máy này."""
 import hashlib
-import io
 import json
 import logging
 import os
@@ -17,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field
 
+import art
 import render
 import voice
 import writer
@@ -26,7 +26,7 @@ DATA = Path(os.environ.get("VIDEO_TOOL_DATA", ROOT / "data"))
 PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": ""}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu"}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 
 
@@ -49,7 +49,9 @@ def folder(pid):
 
 
 def load(pid):
-    return {**OLD, **json.loads((folder(pid) / "project.json").read_text())}
+    p = {**OLD, **json.loads((folder(pid) / "project.json").read_text())}
+    p["scenes"] = writer.clean(p)["scenes"]  # kịch bản cũ chưa có hình và nét mặt
+    return p
 
 
 def store(path, data, mode=0o644):
@@ -64,7 +66,7 @@ def save(p):
 
 
 def digest(p):
-    return hashlib.sha256(json.dumps([p["scenes"], p["say"], p["theme"], p["lang"], p["voice"]], sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([p["scenes"], p["say"], p["theme"], p["lang"], p["voice"], p["host"]], sort_keys=True).encode()).hexdigest()
 
 
 def settings():
@@ -76,7 +78,7 @@ def view(p):
     job = jobs.get(p["id"])
     videos = {f: v for f, v in p["videos"].items() if (DATA / p["id"] / f"{f}.mp4").exists()}
     return {**p, "videos": {f: {"seconds": v["seconds"], "made": v["made"], "stale": v["digest"] != digest(p)} for f, v in videos.items()},
-            "job": job, "warnings": [writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
+            "job": job, "art": art.used(p["scenes"]), "warnings": [writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
 
 
 def busy(pid):
@@ -109,12 +111,14 @@ def known_voice(name):
 Voice = Annotated[str, AfterValidator(known_voice)]
 Platform = Literal["youtube", "tiktok", "shorts", "ca_hai"]
 Formats = Annotated[list[Literal["ngang", "doc"]], Field(min_length=1, max_length=2)]
+Host = Literal["nu", "nam", "khong"]
 
 
 class NewProject(BaseModel):
     voice: Voice = voice.DEFAULT
     platform: Platform = "youtube"
     formats: Formats = ["ngang"]
+    host: Host = "nu"
     tone: Literal["gan_gui", "tin_tuc", "ke_chuyen"] = "gan_gui"
     content: str = Field(min_length=20, max_length=60000)
     lang: str = Field("vi", pattern="^(vi|en)$")
@@ -126,6 +130,7 @@ class Edit(BaseModel):
     voice: Voice = voice.DEFAULT
     platform: Platform = "youtube"
     formats: Formats = ["ngang"]
+    host: Host = "nu"
     caption: str = ""
     title: str = ""
     description: str = ""
@@ -169,7 +174,7 @@ def create(body: NewProject):
     if body.platform == "shorts" and body.length == "dai":
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "lang": body.lang, "length": body.length,
-         "theme": body.theme, "voice": body.voice, "platform": body.platform,
+         "theme": body.theme, "voice": body.voice, "platform": body.platform, "host": body.host,
          "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}}
     (DATA / p["id"]).mkdir(parents=True)
     save(p)
@@ -188,7 +193,7 @@ def edit(pid: str, body: Edit):
     script = writer.clean(body.model_dump())
     if not script["scenes"]:
         raise HTTPException(422, "Cần ít nhất một cảnh có lời đọc.")
-    p = {**load(pid), **script, "theme": body.theme, "voice": body.voice, "platform": body.platform, "formats": body.formats}
+    p = {**load(pid), **script, "theme": body.theme, "voice": body.voice, "platform": body.platform, "formats": body.formats, "host": body.host}
     save(p)
     return view(p)
 
@@ -223,21 +228,17 @@ def scene_of(pid, index):
     return p
 
 
-@app.get("/api/projects/{pid}/scenes/{index}.jpg")
-def picture(pid: str, index: int, fmt: str = "ngang"):
-    if fmt not in render.FORMATS:
-        raise HTTPException(422, "Khổ video không đúng.")
-    im, out = render.preview(scene_of(pid, index), index, fmt), io.BytesIO()
-    im.resize((im.width // 2, im.height // 2)).save(out, "JPEG", quality=88)
-    return Response(out.getvalue(), media_type="image/jpeg")
-
-
 @app.get("/api/projects/{pid}/scenes/{index}.wav")
 def listen(pid: str, index: int):
     clip, _ = render.scene_audio(scene_of(pid, index), index, folder(pid))
     path = folder(pid) / "nghe-thu.wav"
     voice.save(path, clip)
     return Response(path.read_bytes(), media_type="audio/wav")
+
+
+@app.get("/api/projects/{pid}/scenes/{index}/timing")
+def timing(pid: str, index: int):
+    return render.scene_audio(scene_of(pid, index), index, folder(pid))[1]
 
 
 @app.post("/api/projects/{pid}/scenes/{index}/reread")
@@ -249,6 +250,18 @@ def reread(pid: str, index: int):
         v["digest"] = ""
     save(p)
     return {}
+
+
+@app.get("/api/art")
+def pictures():
+    return art.gallery()
+
+
+@app.get("/api/art/{icon}")
+def drawing(icon: str):
+    if not art.known(icon):
+        raise HTTPException(404, "Chưa có hình cho emoji này. Hãy thử emoji khác.")
+    return {"icon": art.known(icon), "body": art.body(art.known(icon))}
 
 
 @app.get("/api/voices")
@@ -299,6 +312,7 @@ def put_settings(body: Settings):
     return get_settings()
 
 
+app.mount("/stage", StaticFiles(directory=ROOT / "stage"))
 app.mount("/fonts", StaticFiles(directory=ROOT / "fonts"))
 app.mount("/", StaticFiles(directory=ROOT / "static", html=True))
 

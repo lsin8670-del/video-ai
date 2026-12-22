@@ -3,11 +3,11 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from render import FORMATS, THEMES, preview, srt
+import art
+from render import mouth, srt
 import voice
-from writer import KINDS, clean, unsupported_numbers
-
-LONG = "Một nhãn rất dài để thử xem chữ có tràn ra ngoài khung hay không nhé"
+import writer
+from writer import clean, unsupported_numbers
 
 
 class Voice(unittest.TestCase):
@@ -39,24 +39,23 @@ class Script(unittest.TestCase):
         self.assertEqual(unsupported_numbers(s, "165.118 người năm 2026, chi 7,35 tỷ"), ["2025", "40"])
 
 
-class Drawing(unittest.TestCase):
-    def test_vertical_captions_stay_clear_of_app_buttons(self):
-        scene = clean({"scenes": [{"kind": "tieu_de", "heading": "a", "lines": [LONG + " " + LONG]}]})["scenes"]
-        im = preview({"scenes": scene, "theme": "vang", "lang": "vi"}, 0, "doc")
-        for box in ((0, 1480, 1080, 1920), (960, 1240, 1080, 1920)):
-            self.assertEqual(len(im.crop(box).getcolors()), 1, box)
+    def test_pictures_and_moods_are_checked(self):
+        s = clean({"scenes": [{"kind": "minh_hoa", "icon": "🖥️", "mood": "vui", "lines": ["a"], "items": [{"label": "x", "icon": "server"}, {"label": "y", "icon": "<b>"}]},
+                              {"kind": "tieu_de", "mood": "giận", "lines": ["a"]}]})["scenes"]
+        self.assertEqual([(x["kind"], x["icon"], x["mood"]) for x in s], [("minh_hoa", "🖥️", "vui"), ("tieu_de", "", "khong")])
+        self.assertEqual([i["icon"] for i in s[0]["items"]], ["server", ""])
+        self.assertEqual(set(art.used(s)), {"🖥️", "server"})
 
-    def test_every_kind_draws_inside_the_margin(self):
-        for kind in KINDS:
-            for fmt, (w, h, m, *_, band) in FORMATS.items():
-                for n in (0, 1, 2, 5):
-                    items = [{"label": LONG, "value": (-1) ** i * 12345.67 if kind == "cot" else 55.5, "suffix": "%", "note": LONG, "line": 1} for i in range(n)]
-                    scenes = clean({"scenes": [{"kind": kind, "heading": LONG, "items": items, "source": LONG, "lines": [LONG]}] * 3})["scenes"]
-                    with self.subTest(kind=kind, fmt=fmt, n=n):
-                        im = preview({"scenes": scenes, "theme": "vang", "lang": "vi"}, 1, fmt)
-                        bg = im.getpixel((2, 2))
-                        for box in ((0, 0, m - 6, band), (w - m + 6, 0, w, band), (0, 0, w, 60)):
-                            self.assertEqual(im.crop(box).getcolors(), [((box[2] - box[0]) * (box[3] - box[1]), bg)], box)
+    def test_first_pictures_show_from_the_first_line(self):
+        raw = {"scenes": [{"kind": "minh_hoa", "lines": ["a", "b", "c"], "items": [{"label": "x", "line": n} for n in (2, 2, 3)]}]}
+        with patch.object(writer, "_claude", return_value=raw):
+            self.assertEqual([i["line"] for i in writer.write("nội dung", {})["scenes"][0]["items"]], [1, 1, 3])
+
+
+class Timing(unittest.TestCase):
+    def test_mouth_opens_only_with_sound(self):
+        a = mouth(np.concatenate([np.zeros(48000), np.full(48000, 0.2)]))
+        self.assertEqual((len(a), a[0], a[-1]), (30, 0, 1))
 
     def test_srt(self):
         out = srt({"scenes": [{"lines": ["a"]}, {"lines": ["b"]}]}, [{"starts": [0.5], "ends": [1], "frames": 60}] * 2)

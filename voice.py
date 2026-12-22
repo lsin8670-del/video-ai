@@ -1,7 +1,10 @@
 """Tạo giọng đọc và giữ lại từng câu, để bản nghe thử giống hệt bản trong video."""
+import ctypes
+import gc
 import hashlib
 import os
 import re
+import sys
 import wave
 from pathlib import Path
 from threading import RLock
@@ -37,6 +40,9 @@ def release():
     """Trả lại khoảng 1,5 GB bộ nhớ của bộ giọng."""
     with _lock:
         _loaded.clear()
+        gc.collect()
+        if sys.platform == "linux":
+            ctypes.CDLL(None).malloc_trim(0)  # không có dòng này thì tiến trình vẫn giữ hơn 1 GB đã giải phóng
 
 
 def pronounce(text, custom):

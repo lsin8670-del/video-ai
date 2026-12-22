@@ -1,6 +1,5 @@
 fastapi
 numpy
-pillow
 piper-tts
 uvicorn
 vieneu

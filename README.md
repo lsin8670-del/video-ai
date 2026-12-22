@@ -1,6 +1,6 @@
 # Xưởng video
 
-Dán nội dung, chọn nơi đăng (YouTube, Shorts, TikTok), AI chia cảnh và viết lời đọc, xem và sửa, rồi xuất video 16:9, 9:16 hoặc cả hai. Chạy trên CPU.
+Dán nội dung, chọn nơi đăng (YouTube, Shorts, TikTok), AI chia cảnh và viết lời đọc, xem và sửa, rồi xuất video 16:9, 9:16 hoặc cả hai, có giọng đọc, hình minh hoạ và nhân vật dẫn chuyện. Chạy trên CPU.
 
 ## Chạy
 
@@ -15,8 +15,9 @@ AI viết kịch bản dùng Claude Code đã đăng nhập trên máy, hoặc e
 
     uv venv -p 3.12 .venv
     uv pip install --python .venv/bin/python -r requirements.txt
+    npm install
 
-Cần `ffmpeg`. Giọng Việt (VieNeu-TTS v3 Turbo, khoảng 700 MB) tự tải về `voices/hf` ở lần đọc đầu tiên. Giọng Anh (Piper en_US-ljspeech-high) tải một lần:
+Cần `ffmpeg`, Node 22 trở lên và Google Chrome. Giọng Việt (VieNeu-TTS v3 Turbo, khoảng 700 MB) tự tải về `voices/hf` ở lần đọc đầu tiên. Giọng Anh (Piper en_US-ljspeech-high) tải một lần:
 
     mkdir -p voices
     U=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/high/en_US-ljspeech-high.onnx
@@ -26,12 +27,14 @@ Cần `ffmpeg`. Giọng Việt (VieNeu-TTS v3 Turbo, khoảng 700 MB) tự tải
 
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
-- `render.py`: vẽ hình, ghép video.
+- `stage/`: vẽ các cảnh và nhân vật bằng SVG, dùng chung cho trang sửa và video.
+- `art.py`: tìm hình minh hoạ theo emoji, thêm vài hình tự vẽ.
+- `render.py`: quay `stage/` thành video bằng HyperFrames, ghép tiếng.
 - `app.py`, `static/`: máy chủ và giao diện.
 - `data/<mã>/`: kịch bản và video của từng lần làm.
 
-Chạy test: `.venv/bin/python -m unittest tests.test_core`
+Chạy test (cần `playwright` trong `.venv` và Google Chrome): `.venv/bin/python -m unittest discover -s tests`
 
 ## Giấy phép
 
-VieNeu-TTS và các giọng có sẵn: Apache 2.0, dùng được cho video kiếm tiền. Giọng tiếng Anh LJ Speech: public domain. Font Be Vietnam Pro: OFL, xem `fonts/OFL.txt`.
+VieNeu-TTS và các giọng có sẵn: Apache 2.0, dùng được cho video kiếm tiền. Giọng tiếng Anh LJ Speech: public domain. Font Be Vietnam Pro: OFL, xem `fonts/OFL.txt`. Hình minh hoạ Fluent Emoji của Microsoft: MIT. HyperFrames: Apache 2.0. GSAP: giấy phép chuẩn miễn phí của GSAP, dùng được cho mục đích thương mại.

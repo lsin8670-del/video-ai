@@ -3,11 +3,14 @@
 (function () {
   "use strict";
   const NS = "http://www.w3.org/2000/svg", INK = "#161616", PAPER = "#FFFFFF", RED = "#D92B1F", FPS = 30;
-  // Khổ dọc: dưới dải phụ đề là sàn cho nhân vật, chỗ TikTok và Shorts phủ mô tả với nút bấm.
+  // band: đầu dải phụ đề. floor: sàn của nhân vật.
+  // Khổ dọc: TikTok và Shorts phủ mô tả lên khoảng 440 px dưới cùng và nút bấm lên mép phải.
   const FORMATS = {
     ngang: { W: 1920, H: 1080, M: 120, top: 96, bottom: 850, source: 880, band: 910, floor: 1080 },
     doc: { W: 1080, H: 1920, M: 120, top: 150, bottom: 1140, source: 1190, band: 1230, floor: 1470 },
   };
+  // Có nhân vật thì phụ đề dời lên, để gương mặt nằm trên phần bị phủ còn cái bàn nằm dưới.
+  const TALL_HOST = { top: 120, bottom: 925, source: 962, band: 985, floor: 1195 };
   const THEMES = {
     vang: { main: "#FFC72C", on: INK, accent: "#1D4ED8", night: "#FFC72C", shirt: "#1D4ED8" },
     xanh: { main: "#1F4FD8", on: PAPER, accent: "#1F4FD8", night: "#7FA2FF", shirt: "#FFB020" },
@@ -57,9 +60,20 @@
     }
   }
 
+  /* Các đoạn chữ ngang hàng nhau thì cùng một cỡ. */
+  function even(texts, weight, maxw, maxh, size, low) {
+    const least = Math.min(size, ...texts.filter(Boolean).map(s => fit(s, weight, maxw, maxh, size, low).size));
+    return texts.map(s => s ? fit(s, weight, maxw, maxh, least, Math.min(low || 22, least)) : { h: 0 });
+  }
+
+  const layout = (fmt, project) => fmt === "doc" && project.host !== "khong" ? { ...FORMATS.doc, ...TALL_HOST } : FORMATS[fmt];
+
+  const hasHost = (project, index, tall) => project.host !== "khong" && (tall || (project.scenes[index].mood !== "khong" && WITH_HOST.includes(project.scenes[index].kind)));
+  const mood = scene => scene.mood === "khong" ? "binh_thuong" : scene.mood;
+
   class Scene {
     constructor(project, index, fmt, timing) {
-      Object.assign(this, FORMATS[fmt], { s: project.scenes[index], project, timing, tall: fmt === "doc", fx: [] });
+      Object.assign(this, layout(fmt, project), { s: project.scenes[index], project, timing, tall: fmt === "doc", fx: [] });
       const total = project.scenes.length, th = this.th = THEMES[project.theme];
       let tone = index === 0 || index === total - 1 ? "main" : ["paper", "ink", "paper", "main"][(index - 1) % 4];
       if (tone === "main" && index === total - 2 && index) tone = "ink"; // cảnh cuối luôn là màu chính
@@ -75,11 +89,13 @@
       this.g = el("g", {});
       el("rect", { width: this.W, height: this.H, fill: this.bg }, this.g);
       this.backdrop();
-      const host = project.host !== "khong" && (this.tall || (this.s.mood !== "khong" && WITH_HOST.includes(this.s.kind)));
+      const host = hasHost(project, index, this.tall);
+      this.was = index && hasHost(project, index - 1, this.tall) ? mood(project.scenes[index - 1]) : null;
+      this.opening = index ? null : -1; // cảnh đầu có chữ ngay từ khung hình đầu tiên, thường được lấy làm ảnh bìa
       const panel = !this.tall && (host || (this.s.icon && ["tieu_de", "so_lon"].includes(this.s.kind)));
       this.x1 = panel ? 1290 : this.W - this.M;
       this.w = this.x1 - this.M;
-      this[this.s.kind]();
+      this[this.s.kind](host);
       if (panel) this.panel(host);
       this.footer(host);
     }
@@ -100,7 +116,7 @@
     }
     /* Bật ra từ tâm. */
     pop(node, start, cx, cy, dur = .55) {
-      this.fx.push(t => { const p = back(t, start, dur); node.setAttribute("opacity", clamp((t - start) / .12)); node.setAttribute("transform", `translate(${cx} ${cy}) scale(${Math.max(p, .001).toFixed(4)}) translate(${-cx} ${-cy})`); });
+      this.fx.push(t => { const p = back(t, start, dur); node.setAttribute("opacity", clamp((t - start) / .12)); node.setAttribute("transform", `translate(${cx} ${cy}) scale(${(.55 + .45 * p).toFixed(4)}) translate(${-cx} ${-cy})`); });
       return node;
     }
 
@@ -129,6 +145,8 @@
       return (v < 0 ? "-" : sign && v > 0 ? "+" : "") + n + (item.suffix === "%" ? "%" : item.suffix ? " " + item.suffix : "");
     }
 
+    label(item) { return [item.label, item.value !== null ? this.amount(item) : ""].filter(Boolean).join(" "); }
+
     icon(name, x, y, size, parent = this.g) {
       const g = el("svg", { x, y, width: size, height: size, viewBox: "0 0 32 32", overflow: "visible" }, parent);
       g.innerHTML = this.project.art[name] || "";
@@ -136,7 +154,7 @@
     }
     /* Hình trên miếng thẻ, có bóng như giấy cắt. */
     tile(name, start, x, y, size, fill = this.card) {
-      const g = el("g", {}, this.g), pad = size * .16;
+      const g = el("g", {}, this.g), pad = size * .13;
       el("rect", { x, y: y + size * .05, width: size, height: size, rx: size * .2, fill: "rgba(0,0,0,.16)" }, g);
       el("rect", { x, y, width: size, height: size, rx: size * .2, fill }, g);
       this.icon(name, x + pad, y + pad, size - 2 * pad, g);
@@ -150,43 +168,51 @@
     heading() {
       if (!this.s.heading) return this.top;
       const f = fit(this.s.heading, 800, this.w, this.tall ? 280 : 180, 76);
-      return this.say(.2, f, this.M, this.top) + (this.tall ? 52 : 34);
+      return this.say(this.opening ?? .2, f, this.M, this.top) + (this.tall ? 52 : 34);
     }
 
     tieu_de() {
-      const items = this.s.items.slice(0, 3), M = this.M, art = this.tall && this.s.icon ? 300 : 0;
+      const items = this.s.items.slice(0, 3), M = this.M, art = this.tall && this.s.icon && this.project.host === "khong" ? 300 : 0;
       const room = this.bottom - this.top - (art ? art + 50 : 0);
-      const head = fit(this.s.heading, 800, this.w, room * (items.length ? .6 : .9), this.tall ? 128 : 144);
+      const head = fit(this.s.heading, 800, this.w, items.length ? Math.min(room * .6, room - 26 - items.length * (room * .15 + 22)) : room * .9, this.tall ? 128 : 144);
       const rows = items.map(i => fit(i.label || i.note, 700, this.w, room * .15, 58));
       const h = head.h + rows.reduce((s, r) => s + r.h + 22, rows.length ? 26 : 0) + (art ? art + 50 : 0);
       let y = this.top + (this.bottom - this.top - h) / 2;
       if (art) { this.tile(this.s.icon, this.timing.starts[0], M, y, art); y += art + 50; }
-      y = this.say(this.timing.starts[0], head, M, y) + 26;
+      y = this.say(this.opening ?? .25, head, M, y) + 26;
       items.forEach((i, k) => { y = this.say(this.at(i), rows[k], M, y, { fill: this.accent, weight: 700 }) + 22; });
     }
 
-    so_lon() {
+    so_lon(host) {
       const y0 = this.heading(), [first, ...others] = this.s.items, M = this.M;
       if (!first) return;
       const rest = others.slice(0, 3), room = this.bottom - y0, has = first.value !== null, start = this.at(first);
       // Số đếm nhỏ thì vẽ đủ từng ấy hình: "3 bản" là 3 hình.
-      const copies = has && first.icon && Number.isInteger(first.value) && first.value >= 1 && first.value <= 8 && first.suffix !== "%" ? first.value : first.icon ? 1 : 0;
-      const art = copies ? Math.min((this.w + 24) / Math.max(copies, this.tall ? 3 : 4) - 24, room * .3, 230) : 0;
-      const goal = has ? this.amount(first) : first.label, left = room - (art ? art + 26 : 0);
-      const big = fit(goal, 800, this.w, left * (rest.length ? .42 : .6), 260);
-      const under = [has ? first.label : "", first.note].filter(Boolean).map(s => fit(s, 700, this.w, left * .16, 56));
-      const more = rest.map(i => { const s = (i.value !== null ? this.amount(i) + ": " : "") + (i.label || i.note); return fit(s, 700, this.w - (i.icon ? 88 : 36), left * .13, 46); });
-      const h = big.h + (art ? art + 26 : 0) + under.reduce((s, f) => s + f.h + 6, 0) + more.reduce((s, f) => s + f.h + 24, 0);
+      const copies = has && first.icon && Number.isInteger(first.value) && first.value >= 1 && first.value <= 8 && first.suffix !== "%" ? first.value : first.icon && !(host && first.icon === this.s.icon) ? 1 : 0;
+      const goal = has ? this.amount(first) : first.label, gap = 20;
+      const under = [has ? first.label : "", first.note].filter(Boolean).map(s => fit(s, 700, this.w, room * .14, 56));
+      const more = rest.map(i => { const s = (i.value !== null ? this.amount(i) + ": " : "") + (i.label || i.note); return fit(s, 700, this.w - (i.icon ? 88 : 36), room * .11, 46); });
+      const texts = under.reduce((s, f) => s + f.h + 6, 0) + more.reduce((s, f) => s + f.h + 24, 0), left = room - texts - 4;
+      // Số ngắn thì hình đứng cạnh số, còn lại hình nằm hàng trên.
+      let big = fit(goal, 800, this.w, Math.min(left, 340), 280), art = 0, side = false;
+      if (copies) {
+        art = Math.min((this.w - width(goal, big.size, 800) - 50) / copies - gap, big.size * .8, 230);
+        side = big.lines.length === 1 && art >= 130;
+        if (!side && copies === 1) art = 0; // một hình thì chỉ vẽ khi còn đủ chỗ cạnh số
+        else if (!side) { art = Math.min((this.w + gap) / copies - gap, left * .42, 230); big = fit(goal, 800, this.w, left - art - 26, 260); }
+      }
+      const h = big.h + (art && !side ? art + 26 : 0) + texts + 4;
       let y = y0 + Math.max((room - h) / 2, 0);
-      for (let k = 0; k < copies; k++) this.tile(first.icon, start + k * .18, M + k * (art + 24), y, art);
-      if (art) y += art + 26;
+      const ax = side ? M + width(goal, big.size, 800) + 50 : M, ay = side ? y + (big.h - art) / 2 : y;
+      for (let k = 0; k < copies; k++) this.tile(first.icon, start + .1 + k * .18, ax + k * (art + gap), ay, art);
+      if (art && !side) y += art + 26;
       if (has && big.lines.length === 1) this.count(first, start, big.size, M, y, { dur: 1.6 }); else this.say(start, big, M, y, { fill: this.accent });
       y += big.h + 4;
       under.forEach(f => { y = this.say(start + .2, f, M, y, { weight: 700 }) + 6; });
       rest.forEach((i, k) => {
         y += 18;
         const f = more[k], s = this.at(i);
-        if (i.icon) this.pop(this.wrapped(g => this.icon(i.icon, M, y + f.h / 2 - 32, 64, g)), s, M + 32, y + f.h / 2);
+        if (i.icon) { const z = Math.min(64, f.h * 1.15); this.pop(this.wrapped(g => this.icon(i.icon, M + 32 - z / 2, y + (f.h - z) / 2, z, g)), s, M + 32, y + f.h / 2); }
         else this.rise(this.wrapped(g => el("rect", { x: M, y: y + 6, width: 10, height: f.h - 10, rx: 5, fill: this.accent }, g)), s);
         y = this.say(s, f, M + (i.icon ? 88 : 36), y, { weight: 700 }) + 6;
       });
@@ -252,8 +278,10 @@
       const room = this.bottom - y0, row = Math.min(room / items.length, this.tall ? 280 : 215);
       y0 += (room - row * items.length) / 2;
       const size = Math.min(row * .72, 150), x = this.M + size + 40;
+      const labels = even(items.map(i => this.label(i)), 800, this.x1 - x, row * (items.some(i => i.note) ? .5 : .8), 66, 17);
+      const notes = even(items.map(i => i.note), 500, this.x1 - x, row * .36, 40, 17);
       items.forEach((i, k) => {
-        const start = this.at(i), y = y0 + k * row, mid = y + row / 2;
+        const start = this.at(i), y = y0 + k * row, mid = y + row / 2, a = labels[k], b = notes[k];
         if (i.icon) this.tile(i.icon, start, this.M, mid - size / 2, size);
         else {
           const g = el("g", {}, this.g), f = fit(String(k + 1), 800, size, size, size * .6);
@@ -261,29 +289,29 @@
           this.lines(f, this.M + size / 2, mid - f.h / 2 + f.size * .03, this.bg, 800, "middle", g);
           this.pop(g, start, this.M + size / 2, mid);
         }
-        const a = fit(i.label + (i.value !== null ? " " + this.amount(i) : ""), 800, this.x1 - x, row * (i.note ? .5 : .8), 66);
-        const b = i.note ? fit(i.note, 500, this.x1 - x, row * .34, 40) : { h: 0 };
         const end = this.say(start + .1, a, x, mid - (a.h + b.h) / 2);
         if (i.note) this.say(start + .22, b, x, end, { fill: this.soft, weight: 500 });
       });
     }
 
-    /* Thẻ có hình phía trên, chữ phía dưới (hoặc hình trái, chữ phải khi thẻ dẹt). */
-    fill(item, start, x, y, w, h, ink, sizes) {
-      const flat = w > h * 1.9, pad = Math.min(w, h) * .1, art = item.icon ? (flat ? h * .6 : Math.min(h * .42, w * .5, 240)) : 0;
-      const tw = w - 2 * pad - (flat && art ? art + pad : 0), th = h - 2 * pad - (!flat && art ? art + 16 : 0);
-      const label = item.label + (item.value !== null ? (item.label ? " " : "") + this.amount(item) : "");
-      const a = fit(label, 800, tw, th * (item.note ? .55 : .95), sizes[0], 18), b = item.note ? fit(item.note, 700, tw, th * .4, sizes[1], 18) : { h: 0 };
-      const text = a.h + (item.note ? b.h + 10 : 0), align = flat ? "start" : "middle";
-      const tx = flat ? x + pad + (art ? art + pad : 0) : x + w / 2;
-      let ty = flat ? y + (h - text) / 2 : y + (h - text - (art ? art + 16 : 0)) / 2;
-      if (art) {
-        const ax = flat ? x + pad : x + (w - art) / 2, ay = flat ? y + (h - art) / 2 : ty;
-        this.pop(this.wrapped(g => this.icon(item.icon, ax, ay, art, g)), start + .2, ax + art / 2, ay + art / 2);
-        if (!flat) ty += art + 16;
-      }
-      ty = this.say(start + .25, a, tx, ty, { fill: ink, align });
-      if (item.note) this.say(start + .35, b, tx, ty + 10, { fill: ink, weight: 700, align });
+    /* Dãy thẻ cùng cỡ, có hình phía trên, chữ phía dưới (hoặc hình trái, chữ phải khi thẻ dẹt). boxes: [x, y, màu chữ]. */
+    fill(items, boxes, w, h, sizes) {
+      const flat = w > h * 1.9, pad = flat ? 28 : Math.min(w, h) * .08, art = !items.some(i => i.icon) ? 0 : flat ? Math.min(h * .7, 150) : Math.min(h * .4, w * .5, 240);
+      const tw = w - 2 * pad - (flat && art ? art + pad : 0), th = h - 2 * (flat ? h * .08 : pad) - (!flat && art ? art + 16 : 0), noted = items.some(i => i.note);
+      const labels = even(items.map(i => this.label(i)), 800, tw, noted ? th * .5 - 5 : th * .95, sizes[0], 17), notes = even(items.map(i => i.note), 700, tw, th * .48 - 5, sizes[1], 17);
+      items.forEach((item, k) => {
+        const [x, y, ink] = boxes[k], a = labels[k], b = notes[k], start = this.at(item), mine = item.icon ? art : 0;
+        const text = a.h + (item.note ? b.h + 8 : 0), align = flat ? "start" : "middle";
+        const tx = flat ? x + pad + (mine ? art + pad : 0) : x + w / 2;
+        let ty = flat ? y + (h - text) / 2 : y + (h - text - (mine ? art + 16 : 0)) / 2;
+        if (mine) {
+          const ax = flat ? x + pad : x + (w - art) / 2, ay = flat ? y + (h - art) / 2 : ty;
+          this.pop(this.wrapped(g => this.icon(item.icon, ax, ay, art, g)), start + .2, ax + art / 2, ay + art / 2);
+          if (!flat) ty += art + 16;
+        }
+        ty = this.say(start + .25, a, tx, ty, { fill: ink, align });
+        if (item.note) this.say(start + .35, b, tx, ty + 8, { fill: ink, weight: 700, align });
+      });
     }
 
     so_sanh() {
@@ -291,45 +319,54 @@
       if (items.length < 2) return this.danh_sach();
       const y0 = this.heading(), gap = 48, room = this.bottom - y0 - 20;
       const w = this.tall ? this.w : (this.w - gap) / 2, h = this.tall ? (room - gap) / 2 : room;
-      items.forEach((i, k) => {
+      const boxes = items.map((i, k) => {
         const start = this.at(i), x = this.tall ? this.M : this.M + k * (w + gap), y = this.tall ? y0 + k * (h + gap) : y0;
         const fill = k ? (this.tone === "main" && !dark(this.fg) ? "#0F1B3D" : this.accent) : this.card;
         this.pop(this.wrapped(g => this.box(g, x, y, w, h, fill)), start, x + w / 2, y + h / 2);
-        this.fill(i, start, x, y, w, h, dark(fill) ? PAPER : INK, [84, 42]);
+        return [x, y, dark(fill) ? PAPER : INK];
       });
+      this.fill(items, boxes, w, h, [84, 44]);
     }
 
     quy_trinh() {
       const items = this.s.items.slice(0, 5), y0 = this.heading();
       if (!items.length) return;
-      const n = items.length, gap = 72, room = this.bottom - y0 - 20;
-      const w = this.tall ? this.w : (this.w - gap * (n - 1)) / n, h = this.tall ? Math.min((room - gap * (n - 1)) / n, 270) : Math.min(room, 460);
+      const n = items.length, gap = this.tall ? 46 : 72, room = this.bottom - y0 - 20;
+      const w = this.tall ? this.w : (this.w - gap * (n - 1)) / n, h = this.tall ? Math.min((room - gap * (n - 1)) / n, 270) : Math.min(room, 520);
       const oy = y0 + (room - (this.tall ? h * n + gap * (n - 1) : h)) / 2;
-      items.forEach((i, k) => {
+      const boxes = items.map((i, k) => {
         const start = this.at(i), x = this.tall ? this.M : this.M + k * (w + gap), y = this.tall ? oy + k * (h + gap) : oy;
         if (k) {
           const cx = this.tall ? this.W / 2 : x - gap / 2, cy = this.tall ? y - gap / 2 + 5 : y + h / 2;
-          this.pop(this.wrapped(g => el("path", { d: "M-24 -5H4V-20L28 0L4 20V5H-24Z", fill: this.fg, transform: `translate(${cx} ${cy})${this.tall ? " rotate(90) scale(.9)" : ""}` }, g)), start - .1, cx, cy);
+          this.pop(this.wrapped(g => el("path", { d: "M-24 -5H4V-20L28 0L4 20V5H-24Z", fill: this.fg, transform: `translate(${cx} ${cy})${this.tall ? " rotate(90) scale(.66)" : ""}` }, g)), start - .1, cx, cy);
         }
         this.pop(this.wrapped(g => this.box(g, x, y, w, h, this.card)), start, x + w / 2, y + h / 2);
-        this.fill(i, start, x, y, w, h, this.cardInk, [52, 32]);
+        return [x, y, this.cardInk];
       });
+      this.fill(items, boxes, w, h, [52, 36]);
     }
 
     minh_hoa() {
       const items = this.s.items.slice(0, 4), y0 = this.heading();
       if (!items.length) return;
-      const n = items.length, cols = this.tall ? Math.min(n, 2) : n, rows = Math.ceil(n / cols), room = this.bottom - y0;
-      const cw = this.w / cols, ch = room / rows;
+      // Thử mọi cách chia hàng, lấy cách cho hình to nhất.
+      const n = items.length, room = this.bottom - y0;
+      const plans = items.map((_, k) => {
+        const cols = k + 1, cw = this.w / cols, ch = room / Math.ceil(n / cols);
+        const labels = even(items.map(i => this.label(i)), 800, cw - 28, ch * .24, 56, 17), notes = even(items.map(i => i.note), 500, cw - 28, ch * .2, 38, 17);
+        const texts = labels.map((a, i) => ({ a, b: notes[i], h: a.h + notes[i].h + 24 }));
+        return { cols, cw, ch, texts, art: Math.min(cw - 24, ch - Math.max(...texts.map(x => x.h)) - 20, 460) };
+      });
+      const { cols, cw, ch, texts, art } = plans.reduce((a, b) => b.art > a.art ? b : a);
       items.forEach((i, k) => {
-        const start = this.at(i), odd = this.tall && n % 2 && k === n - 1, cx = this.M + (odd ? this.w / 2 : cw * (k % cols + .5));
-        const label = i.label + (i.value !== null ? (i.label ? " " : "") + this.amount(i) : "");
-        const a = fit(label, 800, cw - 40, ch * .2, 56), b = i.note ? fit(i.note, 500, cw - 40, ch * .16, 36) : { h: 0 };
-        const art = Math.min(cw - 60, ch - a.h - b.h - 60, 440), y = y0 + Math.floor(k / cols) * ch + (ch - art - a.h - b.h - 24) / 2;
+        const start = this.at(i), row = Math.floor(k / cols), last = row === Math.floor((n - 1) / cols) ? n - row * cols : cols;
+        const cx = this.M + this.w / 2 + (k % cols - (last - 1) / 2) * cw, { a, b } = texts[k];
+        const y = y0 + row * ch + (ch - art - Math.max(...texts.map(x => x.h))) / 2;
         const g = el("g", {}, this.g), bob = el("g", {}, g);
-        el("circle", { cx, cy: y + art / 2, r: art / 2, fill: mix(this.bg, this.fg, this.tone === "ink" ? .14 : .08) }, g);
+        el("circle", { cx, cy: y + art / 2, r: art / 2, fill: this.tone === "paper" ? mix(PAPER, this.th.main, .3) : this.tone === "main" ? mix(this.bg, PAPER, .8) : "#3A3A3A" }, g);
         g.appendChild(bob);
         if (i.icon) this.icon(i.icon, cx - art * .34, y + art * .16, art * .68, bob);
+        else this.lines(fit(String(k + 1), 800, art, art, art * .5), cx, y + art * .18, this.tone === "ink" ? PAPER : INK, 800, "middle", bob);
         this.pop(g, start, cx, y + art / 2);
         this.fx.push(t => bob.setAttribute("transform", `translate(0 ${(Math.sin(t * 2 + k) * 6).toFixed(2)})`));
         const end = this.say(start + .2, a, cx, y + art + 24, { align: "middle" });
@@ -339,33 +376,41 @@
 
     /* Khung bên phải của khổ ngang: nhân vật với bong bóng suy nghĩ, hoặc một hình lớn. */
     panel(host) {
-      const cx = 1578, icon = this.s.icon, start = this.timing.starts[0];
+      const cx = 1575, start = this.timing.starts[0];
       if (!host) {
         const g = el("g", {}, this.g), bob = el("g", {}, g);
         el("circle", { cx, cy: 470, r: 250, fill: this.tone === "main" ? PAPER : this.th.main }, g);
         g.appendChild(bob);
-        this.icon(icon, cx - 165, 305, 330, bob);
+        this.icon(this.s.icon, cx - 165, 305, 330, bob);
         this.pop(g, start, cx, 470);
         this.fx.push(t => bob.setAttribute("transform", `translate(0 ${(Math.sin(t * 2) * 8).toFixed(2)})`));
         return;
       }
-      const disc = el("circle", { cx, cy: 660, r: 285, fill: this.tone === "main" ? mix(this.bg, PAPER, .55) : this.th.main }, this.g);
-      this.pop(disc, .05, cx, 660);
-      this.host(cx, this.band + 14, 1.02);
-      if (!icon) return;
-      const g = el("g", {}, this.g), bx = 1716, by = 208;
-      el("circle", { cx: 1650, cy: 356, r: 12, fill: PAPER, stroke: INK, "stroke-width": 4 }, g);
-      el("circle", { cx: 1668, cy: 326, r: 18, fill: PAPER, stroke: INK, "stroke-width": 4 }, g);
-      el("circle", { cx: bx, cy: by, r: 118, fill: PAPER, stroke: INK, "stroke-width": 5 }, g);
-      this.icon(icon, bx - 74, by - 74, 148, g);
-      this.pop(g, start + .35, 1650, 356);
+      const disc = el("circle", { cx, cy: 640, r: 282, fill: this.tone === "main" ? mix(this.bg, PAPER, .55) : this.th.main }, this.g);
+      if (!this.was) this.pop(disc, .05, cx, 640);
+      this.host(cx, 884, 1.08, -258, 282, 0);
+      this.thought(1712, 190, 1, [[-92, 100, 19], [-116, 134, 11]]);
     }
 
-    host(x, y, scale) {
+    /* Nhân vật sau bàn, bàn kéo từ left tới right. */
+    host(x, y, scale, left, right, depth) {
       const g = el("g", { transform: `translate(${x} ${y}) scale(${scale})` }, this.g);
-      const draw = window.drawHost(el, g, this.project.host, this.th.shirt), mood = this.s.mood === "khong" ? "binh_thuong" : this.s.mood;
+      const draw = window.drawHost(el, g, this.project.host, this.th.shirt);
+      window.drawDesk(el, g, left, right, depth);
       const mouth = this.timing.mouth || [];
-      this.fx.push((t, T) => draw(t, T, mood, mouth[Math.floor(t * 15)] || 0));
+      this.fx.push((t, T) => draw(t, T, mood(this.s), this.was, mouth[Math.floor(t * 15 + 1e-6)] || 0));
+    }
+
+    /* Bong bóng suy nghĩ hình đám mây, tail là các chấm nối về phía đầu nhân vật. */
+    thought(cx, cy, scale, tail) {
+      if (!this.s.icon) return;
+      const g = el("g", {}, this.g), at = `translate(${cx} ${cy}) scale(${scale})`;
+      const puffs = [[-70, -38, 62], [2, -66, 68], [74, -34, 62], [84, 32, 56], [22, 62, 62], [-54, 48, 62], [0, 0, 88], ...tail];
+      [[INK, 7], [PAPER, 0]].forEach(([fill, more]) => { const layer = el("g", { transform: at, fill }, g); puffs.forEach(([x, y, r]) => el("circle", { cx: x, cy: y, r: r + more }, layer)); });
+      const bob = el("g", {}, g);
+      this.icon(this.s.icon, cx - 80 * scale, cy - 82 * scale, 160 * scale, bob);
+      this.fx.push(t => bob.setAttribute("transform", `translate(0 ${(Math.sin(t * 2) * 4).toFixed(2)})`));
+      this.pop(g, this.timing.starts[0] + .3, cx + tail[1][0] * scale, cy + tail[1][1] * scale);
     }
 
     /* Dòng nguồn, dải phụ đề và sàn của khổ dọc. */
@@ -378,24 +423,22 @@
       const strip = this.tone === "ink" ? "#2A2A2A" : INK, floor = this.tall && host;
       el("rect", { y: band, width: W, height: H - band, fill: strip }, this.g);
       if (floor) {
-        const c = this.tone === "main" ? PAPER : this.th.main;
-        el("rect", { y: this.floor, width: W, height: H - this.floor, fill: c }, this.g);
-        const clip = "san-" + Math.random().toString(36).slice(2);
-        el("rect", { y: this.floor, width: W, height: H - this.floor }, el("clipPath", { id: clip }, this.g));
-        const outer = this.g; this.g = el("g", { "clip-path": `url(#${clip})` }, outer);
-        this.host(400, H + 30, .84);
-        this.g = outer;
+        el("rect", { y: this.floor, width: W, height: H - this.floor, fill: this.tone === "main" ? mix(this.th.main, PAPER, .78) : this.th.main }, this.g);
+        const x = this.project.scenes.some(s => s.icon) ? 400 : 540;
+        this.host(x, 1738, 1.06, -x, W - x, 300);
+        this.thought(812, 1362, 1.02, [[-124, 26, 17], [-151, 40, 10]]);
       }
       const size = this.tall ? 52 : 46, bottom = floor ? this.floor : this.tall ? 1470 : H;
       this.s.lines.forEach((line, i) => {
-        let f = fit(line, 700, W - 2 * M, size * 1.22 * (this.tall ? 3 : 2) + 1, size);
+        let f = fit(line, 700, W - 2 * M, (bottom - band - 34) / 1.3 * 1.22, size);
         const h = f.lines.length * f.size * 1.3, y = band + (bottom - band - h) / 2, g = el("text", { fill: PAPER, "font-family": "BVP", "font-size": f.size, "font-weight": 700, "text-anchor": "middle" }, this.g);
         f.lines.forEach((l, k) => { el("tspan", { x: W / 2, y: y + f.size * 1.02 + k * f.size * 1.3 }, g).textContent = l; });
         this.fx.push(t => g.setAttribute("opacity", this.current(t) === i ? 1 : 0));
       });
     }
     current(t) {
-      const { starts, ends } = this.timing;
+      const { starts, ends, still } = this.timing;
+      if (still) return 0;
       for (let i = starts.length - 1; i >= 0; i--) if (t >= starts[i] - .1) return t < ends[i] + .25 ? i : -1;
       return -1;
     }
@@ -403,25 +446,26 @@
     draw(t, T = t) { this.fx.forEach(f => f(t, T)); }
   }
 
+  const STILL = 101; // đủ muộn để mọi thứ đã hiện, và không trúng lúc nhân vật chớp mắt
   function canvas(fmt) {
     const { W, H } = FORMATS[fmt];
     return el("svg", { xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H });
   }
 
   window.Stage = {
-    FORMATS,
+    FORMATS, hasHost,
     ready: () => Promise.all([500, 700, 800].map(w => document.fonts.load(`${w} 40px BVP`, "Ắộđ"))),
     /* Một cảnh, dùng cho trang sửa. Không có timing thì hiện khung hình đầy đủ của cảnh. */
     scene(project, index, fmt, timing) {
       const n = project.scenes[index].lines.length, svg = canvas(fmt);
-      const s = new Scene(project, index, fmt, timing || { starts: Array(n).fill(0), ends: [1e3, ...Array(n - 1).fill(-1e3)] });
+      const s = new Scene(project, index, fmt, timing || { starts: Array(n).fill(0), ends: Array(n).fill(0), still: true });
       svg.appendChild(s.g);
-      s.draw(100);
+      s.draw(STILL);
       return { svg, draw: t => s.draw(t) };
     },
     /* Cả video. Cảnh mới trượt vào che cảnh cũ. */
     film(project, timings, fmt) {
-      const svg = canvas(fmt), { W, H, band } = FORMATS[fmt], CUT = .45;
+      const svg = canvas(fmt), { W, H } = FORMATS[fmt], CUT = .45;
       let at = 0;
       const parts = timings.map((timing, i) => {
         const s = new Scene(project, i, fmt, timing), id = "canh-" + i, start = at, length = timing.frames / FPS;

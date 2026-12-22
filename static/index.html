@@ -25,6 +25,17 @@
     <div class="row end"><button class="plain" value="cancel" formnovalidate>Đóng</button><button class="main" value="save">Lưu</button></div>
   </form>
 </dialog>
+<dialog id="pictures" aria-labelledby="pictures-title">
+  <form method="dialog" id="pictures-form">
+    <h2 id="pictures-title">Chọn hình</h2>
+    <div class="gallery" id="gallery"></div>
+    <label>Dán emoji khác<input name="emoji" autocomplete="off" maxlength="30" placeholder="🚲"></label>
+    <p class="error" id="pictures-error" hidden></p>
+    <div class="row"><button class="plain danger" type="button" id="no-picture">Bỏ hình</button><span class="grow"></span><button class="plain" type="button" id="close-pictures">Đóng</button><button class="main">Dùng emoji này</button></div>
+  </form>
+</dialog>
+<script src="/stage/host.js"></script>
+<script src="/stage/stage.js"></script>
 <script src="app.js" type="module"></script>
 </body>
 </html>
