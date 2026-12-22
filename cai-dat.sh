@@ -43,10 +43,10 @@ if ldd "$chrome" | grep -q 'not found'; then
   ! ldd "$chrome" | grep 'not found' || loi "Chrome còn thiếu các thư viện trên."
 fi
 
-buoc "4/5 Giọng tiếng Anh (110 MB)"
-U=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/high/en_US-ljspeech-high.onnx
-for d in .json ""; do
-  [ -s "voices/en.onnx$d" ] || { curl -fL --retry 3 "$U$d" -o voices/tai-do && mv voices/tai-do "voices/en.onnx$d"; }
+buoc "4/5 Giọng tiếng Anh (340 MB)"
+mkdir -p voices/kokoro
+for f in voices-v1.0.bin kokoro-v1.0.onnx; do
+  [ -s "voices/kokoro/$f" ] || { curl -fL --retry 3 "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f" -o voices/tai-do && mv voices/tai-do "voices/kokoro/$f"; }
 done
 
 buoc "5/5 Giọng tiếng Việt (700 MB) và đọc thử"
@@ -54,7 +54,7 @@ buoc "5/5 Giọng tiếng Việt (700 MB) và đọc thử"
 import tempfile, voice
 with tempfile.TemporaryDirectory() as d:
     for lang, text in (("vi", "Xin chào."), ("en", "Hello.")):
-        assert len(voice.speak(d, text, lang, voice.DEFAULT, {})) > 4000, "Không tạo được giọng " + lang
+        assert len(voice.speak(d, text, lang, voice.DEFAULTS[lang], {})) > 4000, "Không tạo được giọng " + lang
 PY
 
 printf '\nĐã cài xong. Chạy ./chay.sh rồi mở http://127.0.0.1:%s\n' "${VIDEO_TOOL_PORT:-8765}"

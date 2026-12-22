@@ -1,6 +1,6 @@
 fastapi==0.168.4
 numpy==2.5.5
-piper-tts==1.9.2
+kokoro-onnx==0.6.1
 uvicorn==0.58.0
 vieneu==3.9.0
 faster-whisper==1.2.1

@@ -75,7 +75,17 @@ class Voices(unittest.TestCase):
         for c in p["cast"]:
             self.assertEqual(voice.VOICES[c["voice"]][0], "nam" if c["look"] in ("nam", "ong") else "nữ", c)
         self.assertEqual([writer.speaker(p, p["scenes"][0], n) for n in (1, 2)], [("Thanh Bình", ""), (p["cast"][-1]["voice"], "ma")])
-        self.assertEqual(writer.speaker({**p, "lang": "en"}, p["scenes"][0], 2), ("Thanh Bình", ""))
+        self.assertEqual(writer.speaker({**p, "lang": "en"}, p["scenes"][0], 2), ("Thanh Bình", ""))  # giọng Việt không đọc tiếng Anh
+
+    def test_english_story_uses_english_voices(self):
+        raw = {"cast": CAST, "scenes": [{"place": "nha", "lines": ["A door opens.", "I am here."], "beats": [beat("ma", "vao", 4), beat("ma", "dung", 4, 2, talk=True)]}]}
+        with patch.object(writer, "_claude", return_value=raw) as ask:
+            p = {**writer.write("nội dung", {}, "en", style="nguoi_que", narrator="George"), "lang": "en", "voice": "George"}
+        self.assertIn("English", ask.call_args.args[0])
+        self.assertEqual({voice.language(c["voice"]) for c in p["cast"]}, {"en"})
+        self.assertEqual(len({*(c["voice"] for c in p["cast"]), "George"}), len(CAST) + 1)
+        self.assertEqual(writer.speaker(p, p["scenes"][0], 2), (p["cast"][-1]["voice"], "ma"))
+        self.assertEqual((voice.fit("Mai Anh", "en"), voice.fit("George", "en"), voice.fit("George", "vi")), ("Michael", "George", "Mai Anh"))
 
     def test_age_and_ghosts_change_the_sound(self):
         a = np.sin(np.arange(48000) / 20) * .5

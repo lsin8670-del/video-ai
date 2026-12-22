@@ -5,6 +5,7 @@ import hashlib
 import os
 import re
 import sys
+import unicodedata
 import wave
 from pathlib import Path
 from threading import RLock
@@ -31,10 +32,28 @@ VOICES = {
     "Kim Thanh": ("nữ", "Nam", "đọc truyện"), "Minh Triết": ("nam", "Nam", "tin tức"), "Adam": ("nam", "Nam", "tự nhiên"),
     "Thái Sơn": ("nam", "Nam", "kể chuyện"), "Đức Trí": ("nam", "Nam", "đọc truyện"),
 }
+# Giọng tiếng Anh của Kokoro: tên -> mã giọng
+ENGLISH = {
+    "Michael": "am_michael", "Fenrir": "am_fenrir", "Puck": "am_puck", "Onyx": "am_onyx", "George": "bm_george", "Fable": "bm_fable", "Lewis": "bm_lewis",
+    "Heart": "af_heart", "Bella": "af_bella", "Sarah": "af_sarah", "Aoede": "af_aoede", "Kore": "af_kore", "Emma": "bf_emma", "Isabella": "bf_isabella", "Nicole": "af_nicole",
+}
+STYLES = {"Michael": "kể chuyện", "Onyx": "trầm", "George": "kể chuyện", "Lewis": "trầm", "Heart": "kể chuyện", "Emma": "kể chuyện", "Nicole": "thì thầm"}
+VOICES |= {n: ("nam" if k[1] == "m" else "nữ", "Mỹ" if k[0] == "a" else "Anh", STYLES.get(n, "tự nhiên")) for n, k in ENGLISH.items()}
 DEFAULT = "Mai Anh"
-SAMPLE = "Xin chào, đây là giọng đọc cho video của bạn. Năm 2026, cứ 10 người thì 7 người xem video trên điện thoại."
+DEFAULTS = {"vi": DEFAULT, "en": "Michael"}
+SAMPLE = {"vi": "Xin chào, đây là giọng đọc cho video của bạn. Năm 2026, cứ 10 người thì 7 người xem video trên điện thoại.",
+          "en": "They say that on rainy nights, in an old village by the river, you can still hear her singing. Nobody has lived in that house for 20 years."}
 
 _loaded, _lock = {}, RLock()
+
+
+def language(name):
+    return "en" if name in ENGLISH else "vi"
+
+
+def fit(name, lang):
+    """Giọng này nếu đọc được ngôn ngữ của video, nếu không thì giọng mặc định của ngôn ngữ đó."""
+    return name if name in VOICES and language(name) == lang else DEFAULTS[lang]
 
 
 def release():
@@ -57,11 +76,15 @@ def _generate(text, lang, name):
     with _lock:
         if lang == "en":
             import soxr
-            from piper import PiperVoice, SynthesisConfig
+            from kokoro_onnx import Kokoro
             if "en" not in _loaded:
-                _loaded["en"] = PiperVoice.load(MODELS / "en.onnx")
-            chunks = [c.audio_float_array for c in _loaded["en"].synthesize(text, SynthesisConfig(noise_scale=0.5, noise_w_scale=0.333))]
-            return soxr.resample(np.concatenate(chunks), _loaded["en"].config.sample_rate, SR) if chunks else np.zeros(SR // 4)
+                _loaded["en"] = Kokoro(str(MODELS / "kokoro/kokoro-v1.0.onnx"), str(MODELS / "kokoro/voices-v1.0.bin"))
+            # Giọng Anh đánh vần từng chữ có dấu tiếng Việt, nên bỏ dấu trước khi đọc.
+            plain = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)).replace("đ", "d").replace("Đ", "D")
+            if not re.search(r"\w", plain):
+                return np.zeros(SR // 4)
+            audio, rate = _loaded["en"].create(plain, voice=ENGLISH[name], speed=0.95, lang="en-gb" if ENGLISH[name][0] == "b" else "en-us")
+            return soxr.resample(audio, rate, SR)
         if "vi" not in _loaded:
             from vieneu import Vieneu
             _loaded["vi"] = Vieneu()
@@ -71,7 +94,7 @@ def _generate(text, lang, name):
 
 
 def cached(folder, text, lang, name):
-    key = [lang, name if lang == "vi" else "", text]
+    key = [lang, name, text]
     return Path(folder) / (hashlib.sha256("\0".join(key).encode()).hexdigest()[:24] + ".wav")
 
 

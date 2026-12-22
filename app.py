@@ -61,6 +61,7 @@ def folder(pid):
 def load(pid):
     p = {**OLD, **json.loads((folder(pid) / "project.json").read_text())}
     fresh = writer.clean(p, p["style"])
+    p["voice"] = voice.fit(p["voice"], p["lang"])
     p["scenes"], p["cast"] = fresh["scenes"], fresh["cast"]  # kịch bản cũ chưa có hình và nét mặt
     return p
 
@@ -280,7 +281,7 @@ def create(body: NewProject):
     if body.platform == "shorts" and body.length not in ("ngan", "vua"):
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "lang": body.lang, "length": body.length,
-         "theme": body.theme, "voice": body.voice, "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
+         "theme": body.theme, "voice": voice.fit(body.voice, body.lang), "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
          "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}}
     (DATA / p["id"]).mkdir(parents=True)
     save(p)
@@ -300,7 +301,7 @@ def edit(pid: str, body: Edit):
     script = writer.clean(body.model_dump(), old["style"])
     if not script["scenes"]:
         raise HTTPException(422, "Cần ít nhất một cảnh có lời đọc.")
-    p = {**old, **script, "theme": body.theme, "voice": body.voice, "platform": body.platform, "formats": body.formats, "host": body.host}
+    p = {**old, **script, "theme": body.theme, "voice": voice.fit(body.voice, old["lang"]), "platform": body.platform, "formats": body.formats, "host": body.host}
     save(p)
     return view(p)
 
@@ -463,15 +464,16 @@ def drawing(icon: str):
 
 @app.get("/api/voices")
 def voices():
-    return [{"name": n, "about": f"{g}, miền {m}, {s}"} for n, (g, m, s) in voice.VOICES.items()]
+    return [{"name": n, "lang": voice.language(n), "about": f"{g}, {'giọng' if n in voice.ENGLISH else 'miền'} {m}, {s}"} for n, (g, m, s) in voice.VOICES.items()]
 
 
 @app.get("/api/voices/{name}.wav")
 def sample(name: str):
     if name not in voice.VOICES:
         raise HTTPException(404, "Không có giọng này.")
-    voice.speak(DATA / "giong-mau", voice.SAMPLE, "vi", name, {})
-    return FileResponse(voice.cached(DATA / "giong-mau", voice.SAMPLE, "vi", name), media_type="audio/wav")
+    lang = voice.language(name)
+    voice.speak(DATA / "giong-mau", voice.SAMPLE[lang], lang, name, {})
+    return FileResponse(voice.cached(DATA / "giong-mau", voice.SAMPLE[lang], lang, name), media_type="audio/wav")
 
 
 @app.get("/api/projects/{pid}/files/{name}")
@@ -575,7 +577,7 @@ def cut_work(cid, body, job):
         job.update(progress=0, message="AI đang tìm đoạn cần cắt")
         clips = shorts.choose(body.request, lines, settings())
     many = len(clips) > 1
-    clips = [{"id": secrets.token_hex(4), "posts": [], **x, "title": x["title"] or (f"{c['title'][:85]} (phần {n})" if many else c["title"][:100])} for n, x in enumerate(shorts.check(clips, length), 1)]
+    clips = [{"id": secrets.token_hex(4), "posts": [], **x, "title": x["title"] or (f"{c['title'][:85]} ({'part' if project and project['lang'] == 'en' else 'phần'} {n})" if many else c["title"][:100])} for n, x in enumerate(shorts.check(clips, length), 1)]
     for n, clip in enumerate(clips):
         text = f"Đang cắt đoạn {n + 1}/{len(clips)}" if many else "Đang cắt"
         job.update(progress=round(n / len(clips), 3), message=text)

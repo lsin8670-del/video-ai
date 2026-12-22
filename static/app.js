@@ -128,9 +128,9 @@ function listen(source, text, label) {
   }), text, { title: label, "aria-label": label });
   return b;
 }
-function voicePick(value, onchange, label, none) {
-  const pick = el("select", { "aria-label": label, onchange: () => { sound?.pause(); onchange(pick.value); } }, none && el("option", { value: "", selected: !value }, none), voices.map(v => el("option", { value: v.name, selected: v.name === value }, `${v.name} (${v.about})`)));
-  return el("div", { className: "voice" }, pick, listen(async () => `/api/voices/${encodeURIComponent(pick.value || project?.voice || "Mai Anh")}.wav`, "", "Nghe mẫu giọng này"));
+function voicePick(lang, value, onchange, label, none) {
+  const pick = el("select", { "aria-label": label, onchange: () => { sound?.pause(); onchange(pick.value); } }, none && el("option", { value: "", selected: !value }, none), voices.filter(v => v.lang === lang).map(v => el("option", { value: v.name, selected: v.name === value }, `${v.name} (${v.about})`)));
+  return el("div", { className: "voice" }, pick, listen(async () => `/api/voices/${encodeURIComponent(pick.value || project.voice)}.wav`, "", "Nghe mẫu giọng này"));
 }
 
 /* ---------- trang đầu ---------- */
@@ -151,9 +151,9 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(
 
 async function home() {
   document.title = "Xưởng video";
-  const text = el("textarea", { id: "content", "aria-label": "Nội dung", placeholder: "Dán truyện, bài viết, kịch bản hoặc số liệu vào đây.\n\nTruyện thì nên chọn Kể chuyện người que. Bài có số liệu và nguồn thì chọn Sơ đồ động, video sẽ có biểu đồ và ghi nguồn.", value: sessionStorage.draft || "", maxLength: 60000, oninput: () => { sessionStorage.draft = text.value; count(); } });
+  const text = el("textarea", { id: "content", "aria-label": "Nội dung", placeholder: "Dán truyện, bài viết, kịch bản hoặc số liệu vào đây. Viết tiếng Việt cũng được, video sẽ theo ngôn ngữ đã chọn.\n\nTruyện thì nên chọn Kể chuyện người que. Bài có số liệu và nguồn thì chọn Sơ đồ động, video sẽ có biểu đồ và ghi nguồn.", value: sessionStorage.draft || "", maxLength: 60000, oninput: () => { sessionStorage.draft = text.value; count(); } });
   const words = el("span", { className: "hint grow" }), count = () => { const n = text.value.trim().split(/\s+/).filter(Boolean).length; words.textContent = n ? `${n.toLocaleString("vi-VN")} từ` : ""; };
-  const now = { style: localStorage.style || "so_do", length: "vua", platform: "youtube", shape: "ngang", lang: "vi", voice: localStorage.voice || "Mai Anh" };
+  const now = { style: localStorage.style || "so_do", length: "vua", platform: "youtube", shape: "ngang", lang: localStorage.lang || "en" };
   const tone = select(TONES, "gan_gui"), theme = select(THEMES, "vang"), host = select(HOSTS, localStorage.host || "nu", () => localStorage.host = host.value);
   const styled = () => { extras.hidden = now.style === "nguoi_que"; if (now.style === "nguoi_que") tone.value = "ke_chuyen"; };
   const styles = segment("Kiểu video", STYLES, now.style, v => { now.style = localStorage.style = v; styled(); }, "styles", (v, k) => [demo(k), el("span", {}, v)]);
@@ -165,8 +165,14 @@ async function home() {
     shape.inputs[now.shape].checked = length.inputs[now.length].checked = true;
     for (const k of ["dai", "p10", "p20"]) length.inputs[k].disabled = now.platform === "shorts";
   });
-  const reader = titled("Giọng đọc", voicePick(now.voice, v => now.voice = localStorage.voice = v, "Giọng đọc"));
-  const lang = select(LANGS, "vi", () => { now.lang = lang.value; reader.hidden = now.lang !== "vi"; });
+  const reader = titled("Giọng đọc", el("div"));
+  const speak = () => { // mỗi ngôn ngữ có bộ giọng riêng, nhớ lựa chọn gần nhất
+    const key = "voice-" + now.lang, own = voices.filter(v => v.lang === now.lang).map(v => v.name);
+    now.voice = own.includes(localStorage[key]) ? localStorage[key] : own[0];
+    reader.lastChild.replaceWith(voicePick(now.lang, now.voice, v => now.voice = localStorage[key] = v, "Giọng đọc"));
+  };
+  const lang = select(LANGS, now.lang, () => { now.lang = localStorage.lang = lang.value; speak(); });
+  speak();
   const extras = el("div", { className: "pair" }, field("Màu", theme), field("Nhân vật dẫn", host));
   const go = button("film", "main", guard(async () => {
     if (text.value.trim().length < 20) { text.focus(); throw new Error("Nội dung cần ít nhất 20 ký tự."); }
@@ -332,10 +338,10 @@ function inspector() {
 
 /* ---------- nhân vật ---------- */
 function castTab() {
-  const reader = project.lang === "vi" && titled(story() ? "Giọng người dẫn truyện" : "Giọng đọc", voicePick(project.voice, v => { project.voice = v; changed(); }, "Giọng đọc"));
+  const reader = titled(story() ? "Giọng người dẫn truyện" : "Giọng đọc", voicePick(project.lang, project.voice, v => { project.voice = v; changed(); }, "Giọng đọc"));
   if (!story()) return el("div", {}, el("section", { className: "stack", style: "max-width:520px" }, el("h2", {}, "Giọng và nhân vật dẫn"), reader, titled("Nhân vật dẫn", segment("Nhân vật dẫn", HOSTS, project.host, v => { project.host = v; changed(true); })), titled("Màu", segment("Màu", THEMES, project.theme, v => { project.theme = v; changed(); }))));
   const portrait = c => ({ style: "nguoi_que", lang: "vi", art: {}, cast: [c], scenes: [{ place: "trong", light: "ngay", weather: "tanh", heading: "", items: [], source: "", lines: [" "], beats: [{ who: c.name, line: 1, do: "dung", pos: 3, mood: "thuong", talk: false, icon: "" }] }] });
-  return el("div", {}, reader && el("section", { style: "max-width:520px" }, reader), el("section", { className: "stack" }, el("h2", {}, "Nhân vật"), el("div", { className: "people" }, project.cast.map((c, i) => el("div", { className: "person" }, shot(portrait(c), 0),
+  return el("div", {}, el("section", { style: "max-width:520px" }, reader), el("section", { className: "stack" }, el("h2", {}, "Nhân vật"), el("div", { className: "people" }, project.cast.map((c, i) => el("div", { className: "person" }, shot(portrait(c), 0),
     el("div", { className: "stack" }, el("div", { className: "row", style: "flex-wrap:nowrap" }, el("input", { value: c.name, "aria-label": "Tên nhân vật", maxLength: 30, onchange: e => {
       const name = e.target.value.trim();
       if (!name || project.cast.some(x => x !== c && x.name === name)) { e.target.value = c.name; toast("Tên nhân vật không được trống hoặc trùng nhau."); return; }
@@ -343,7 +349,7 @@ function castTab() {
     } }), button("trash", "quiet", async () => { if (await confirmed(`Bỏ ${c.name}?`, "Mọi hành động của nhân vật này trong các cảnh cũng bị bỏ.", "Bỏ nhân vật")) { project.cast.splice(i, 1); project.scenes.forEach(s => s.beats = s.beats.filter(b => b.who !== c.name)); changed(true); } }, "", { title: "Bỏ nhân vật", "aria-label": "Bỏ " + c.name })),
       select(LOOKS, c.look, e => { c.look = e.target.value; changed(true); }, { "aria-label": "Dáng người của " + c.name }),
       segment("Màu áo của " + c.name, SHIRTS, c.shirt, v => { c.shirt = v; changed(true); }, "swatches", (v, k) => { const s = el("i"); s.style.background = HEX[k]; return s; })),
-    project.lang === "vi" && voicePick(c.voice, v => { c.voice = v; changed(); }, "Giọng của " + c.name, "Người dẫn truyện đọc"))),
+    voicePick(project.lang, c.voice, v => { c.voice = v; changed(); }, "Giọng của " + c.name, "Người dẫn truyện đọc"))),
     project.cast.length < 8 && button("plus", "", () => { let n = project.cast.length + 1; while (project.cast.some(x => x.name === "Nhân vật " + n)) n++; project.cast.push({ name: "Nhân vật " + n, look: "nam", shirt: Object.keys(SHIRTS)[n % 6], voice: "" }); changed(true); }, "Thêm nhân vật", { style: "min-height:120px" }))));
 }
 
@@ -395,7 +401,7 @@ function videoTab() {
     el("section", { className: "stack" }, el("h2", {}, "Nội dung để đăng"), el("div", { className: "publish" }, el("div", { className: "stack" }, copy("Tiêu đề", el("input", { value: project.title, oninput: e => { project.title = e.target.value; document.querySelector(".title input").value = project.title; changed(); } })),
       youtube && copy("Thẻ YouTube, cách nhau bằng dấu phẩy", el("textarea", { rows: 3, value: project.tags.join(", "), oninput: e => { project.tags = e.target.value.split(",").map(x => x.trim()).filter(Boolean); changed(); } })), field("Đăng ở", select(PLATFORMS, project.platform, e => { project.platform = e.target.value; changed(true); }))),
       el("div", { className: "stack" }, youtube && copy("Mô tả YouTube", el("textarea", { rows: 6, value: project.description, oninput: e => { project.description = e.target.value; changed(); } })), tiktok && copy("Mô tả TikTok kèm hashtag", el("textarea", { rows: 4, value: project.caption, oninput: e => { project.caption = e.target.value; changed(); } }))))),
-    el("section", { className: "stack" }, project.lang === "vi" && el("details", {}, el("summary", {}, "Sửa cách đọc từ khó"), field("Mỗi dòng một từ, ví dụ: Ceph = Xép", say)), el("details", {}, el("summary", {}, "Nội dung gốc"), el("p", { className: "source" }, project.content)),
+    el("section", { className: "stack" }, el("details", {}, el("summary", {}, "Sửa cách đọc từ khó"), field(`Mỗi dòng một từ, ví dụ: ${project.lang === "vi" ? "Ceph = Xép" : "Thao = Tow"}`, say)), el("details", {}, el("summary", {}, "Nội dung gốc"), el("p", { className: "source" }, project.content)),
       el("details", {}, el("summary", {}, "Viết lại hoặc đổi kiểu"), el("div", { className: "row" }, button("again", "", guard(rewrite), "Viết lại kịch bản"),
         button("film", "", guard(async () => { await saved(); const { content, lang, length, theme, voice, platform, formats, tone, host } = project; location.hash = (await api("/projects", "POST", { style: other, content, lang, length, theme, voice, platform, formats, tone: other === "nguoi_que" ? "ke_chuyen" : tone, host })).id; }), "Làm thêm bản " + STYLES[other].toLowerCase(), { title: "Tạo video mới từ cùng nội dung, video này giữ nguyên" })))));
 }

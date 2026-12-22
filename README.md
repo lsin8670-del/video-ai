@@ -67,4 +67,4 @@ Chạy test: cài Google Chrome, `uv pip install --python .venv/bin/python playw
 
 ## Giấy phép
 
-VieNeu-TTS và các giọng có sẵn: Apache 2.0, dùng được cho video kiếm tiền. Giọng tiếng Anh LJ Speech: public domain. Font Be Vietnam Pro: OFL, xem `fonts/OFL.txt`. Hình minh hoạ Fluent Emoji của Microsoft: MIT. HyperFrames: Apache 2.0. GSAP: giấy phép chuẩn miễn phí của GSAP, dùng được cho mục đích thương mại.
+VieNeu-TTS và các giọng có sẵn: Apache 2.0, dùng được cho video kiếm tiền. Giọng tiếng Anh Kokoro-82M: Apache 2.0. Font Be Vietnam Pro: OFL, xem `fonts/OFL.txt`. Hình minh hoạ Fluent Emoji của Microsoft: MIT. HyperFrames: Apache 2.0. GSAP: giấy phép chuẩn miễn phí của GSAP, dùng được cho mục đích thương mại.
