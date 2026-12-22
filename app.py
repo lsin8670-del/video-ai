@@ -42,7 +42,7 @@ async def local_only(request: Request, call_next):
     if request.headers.get("host") not in HOSTS or (origin and origin.split("://")[-1] not in HOSTS):
         return JSONResponse({"detail": "Địa chỉ này không được phép mở tool."}, 403)
     path = request.url.path
-    if guarded() and not (path in OPEN or path.startswith(("/fonts/", "/stage/"))) and not account.valid(request.cookies.get(COOKIE)):
+    if guarded() and not (path in OPEN or path.startswith("/fonts/")) and not account.valid(request.cookies.get(COOKIE)):
         return JSONResponse({"detail": "Hãy đăng nhập lại."}, 401) if path.startswith("/api/") else RedirectResponse("/dang-nhap", 303)
     response = await call_next(request)
     if not path.startswith("/fonts"):

@@ -8,21 +8,5 @@ form.onsubmit = async e => {
     if (r.ok) { location.replace("/" + location.hash); return; }
     const { detail } = await r.json(); if (typeof detail === "string") text = detail;
   } catch { }
-  problem.textContent = text; go.disabled = false; go.textContent = "Đăng nhập"; input.select(); act("lo", "om_dau");
+  problem.textContent = text; go.disabled = false; go.textContent = "Đăng nhập"; input.select();
 };
-
-/* Cảnh bên cạnh: người que chờ trước nhà trong đêm mưa, ôm đầu khi nhập sai. */
-const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let draw, from, back;
-function act(mood, move) {
-  const beat = (who, pos, doing, face) => ({ who, line: 1, do: doing, pos, mood: face, talk: false, icon: "" });
-  const film = { style: "nguoi_que", theme: "vang", lang: "vi", host: "khong", art: {}, cast: [{ name: "a", look: "nam", shirt: "vang" }, { name: "b", look: "nu", shirt: "do" }],
-    scenes: [{ place: "biet_thu", light: "dem", weather: "mua", heading: "", items: [], source: "", lines: [" "], beats: [beat("a", 2, move, mood), beat("b", 4, "dung", mood === "lo" ? "bat_ngo" : "vui")] }] };
-  const s = Stage.scene(film, 0, "ngang"); draw = s.draw; from = performance.now();
-  document.getElementById("scene").replaceChildren(s.svg);
-  clearTimeout(back); if (mood === "lo") back = setTimeout(() => act("vui", "vay"), 3500);
-}
-Stage.ready().then(() => {
-  act("vui", "vay");
-  if (!still) requestAnimationFrame(function run() { if (!document.hidden) draw(1 + (performance.now() - from) / 1000); requestAnimationFrame(run); });
-});
