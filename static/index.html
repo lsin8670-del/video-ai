@@ -3,33 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Xưởng video</title>
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="bar">
-  <a class="brand" href="#">Xưởng video</a>
-  <span class="grow"></span>
-  <button class="plain" id="open-youtube">Kênh YouTube</button>
-  <button class="plain" id="open-settings">Cài đặt AI</button>
-</header>
-<main id="main"></main>
+<div id="app"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<dialog id="settings">
+<dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog" id="settings-form">
-    <h2>Cài đặt AI</h2>
+    <h2 id="settings-title">Cài đặt AI</h2>
     <p class="hint">Để trống endpoint thì tool dùng Claude Code đã đăng nhập trên máy này.</p>
     <label>Endpoint (9Router hoặc dịch vụ tương thích OpenAI)<input name="endpoint" type="url" placeholder="http://127.0.0.1:20128/v1"></label>
     <label>API key<input name="key" type="password" autocomplete="off"></label>
     <label>Tên model<input name="model" placeholder="opus"></label>
     <p class="error" id="settings-error" hidden></p>
-    <div class="row end"><button class="plain" value="cancel" formnovalidate>Đóng</button><button class="main" value="save">Lưu</button></div>
+    <div class="row end"><button class="quiet" value="cancel" formnovalidate>Đóng</button><button class="main" value="save">Lưu</button></div>
   </form>
 </dialog>
 <dialog id="youtube" aria-labelledby="youtube-title">
   <h2 id="youtube-title">Kênh YouTube</h2>
-  <ul class="projects" id="channels"></ul>
+  <ul id="channels"></ul>
   <form id="connect-form">
     <label>Gmail của kênh<input name="email" type="email" autocomplete="email" placeholder="ten@gmail.com"></label>
     <p class="hint">Google mở trang riêng để bạn đăng nhập và bấm cho phép. Tool không hỏi và không lưu mật khẩu.</p>
@@ -47,7 +42,7 @@
     <div class="row end"><button class="main">Lưu</button></div>
   </form>
   <p class="error" id="youtube-error" hidden></p>
-  <div class="row"><button class="plain" id="change-client">Đổi file JSON</button><span class="grow"></span><button class="plain" id="close-youtube">Đóng</button></div>
+  <div class="row"><button class="quiet" id="change-client">Đổi file JSON</button><span class="grow"></span><button class="quiet" id="close-youtube">Đóng</button></div>
 </dialog>
 <dialog id="pictures" aria-labelledby="pictures-title">
   <form method="dialog" id="pictures-form">
@@ -55,7 +50,7 @@
     <div class="gallery" id="gallery"></div>
     <label>Dán emoji khác<input name="emoji" autocomplete="off" maxlength="30" placeholder="🚲"></label>
     <p class="error" id="pictures-error" hidden></p>
-    <div class="row"><button class="plain danger" type="button" id="no-picture">Bỏ hình</button><span class="grow"></span><button class="plain" type="button" id="close-pictures">Đóng</button><button class="main">Dùng emoji này</button></div>
+    <div class="row"><button class="quiet danger" type="button" id="no-picture">Bỏ hình</button><span class="grow"></span><button class="quiet" type="button" id="close-pictures">Đóng</button><button class="main">Dùng emoji này</button></div>
   </form>
 </dialog>
 <script src="/stage/host.js"></script>

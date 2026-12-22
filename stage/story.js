@@ -370,7 +370,7 @@
   function caption(lines, tm, t) {
     let i = 0; while (i + 1 < tm.starts.length && t >= tm.starts[i + 1] - .05) i++;
     if (!tm.still && (t < tm.starts[i] - .05 || t > tm.ends[i] + .35)) return;
-    font(54, 800); let rows = wrap(lines[i], V.safe); const pages = Math.ceil(rows.length / V.rows);
+    font(54, 800); let rows = wrap(lines[i], V.safe); if (!rows.length) return; const pages = Math.ceil(rows.length / V.rows);
     // Thu hẹp dần khi số trang chưa đổi, để không trang nào chỉ còn một chữ.
     if (rows.length > 1) for (let w = V.safe - 30; w > 200; w -= 30) { const next = wrap(lines[i], w); if (next.length > pages * V.rows) break; rows = next; }
     // Chia thời gian theo số chữ của từng trang phụ đề.

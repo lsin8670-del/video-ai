@@ -192,6 +192,8 @@ def projects():
     items = [load(f.parent.name) for f in DATA.glob("*/project.json")]
     return [{"id": p["id"], "title": p["title"] or p["content"][:70], "created": p["created"], "scenes": len(p["scenes"]),
              "videos": [f for f in p["videos"] if (DATA / p["id"] / f"{f}.mp4").exists()],
+             "seconds": max((v["seconds"] for v in p["videos"].values()), default=0), "posted": bool(p["posts"]),
+             "cover": {**{k: p[k] for k in ("style", "cast", "theme", "lang", "host")}, "scenes": p["scenes"][:1], "art": art.used(p["scenes"][:1])} if p["scenes"] else None,
              "running": jobs.get(p["id"], {}).get("state") == "running"} for p in sorted(items, key=lambda p: -p["created"])]
 
 
@@ -319,7 +321,7 @@ def youtube_connect(body: Connect):
 @app.get("/youtube/xong")
 def youtube_done(state: str = "", code: str = "", error: str = ""):
     verifier = asked.pop(state, None)
-    page = lambda title, text, status=200: HTMLResponse(f'<!doctype html><html lang="vi"><meta charset="utf-8"><title>{title}</title><link rel="stylesheet" href="/style.css"><main><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p><p><a href="/">Về Xưởng video</a></p></main></html>', status)
+    page = lambda title, text, status=200: HTMLResponse(f'<!doctype html><html lang="vi"><meta charset="utf-8"><title>{title}</title><link rel="stylesheet" href="/style.css"><main class="alone"><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p><p><a href="/">Về Xưởng video</a></p></main></html>', status)
     if not verifier or not code:
         return page("Chưa nối được kênh", "Bạn đã bấm từ chối." if error == "access_denied" else "Lượt nối này đã hết hạn. Hãy bấm nối lại từ trang chính.", 400)
     try:
