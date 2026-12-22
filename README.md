@@ -41,6 +41,10 @@ Muốn mở ra Internet thì đặt mật khẩu, đặt tool sau Caddy để c�
 
 Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key và quyền đăng YouTube, đừng gửi cho người khác.
 
+## Nhiều kênh
+
+Mở "Kênh" để nối từng Gmail và đặt chủ đề, ngôn ngữ, giọng, độ dài riêng. Khi làm video, chọn kênh thì các mục này được điền sẵn và AI viết theo chủ đề của kênh. Lúc đăng, kênh đó được chọn sẵn, chọn kênh khác sẽ có cảnh báo.
+
 ## Cắt Shorts
 
 Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, ghi phần cần cắt bằng mốc thời gian (`2:10 - 2:55`) hoặc tả bằng lời. Video do tool làm được vẽ lại theo khổ dọc. Video khác được đặt trên nền mờ hoặc phóng kín khung. Khi tả bằng lời, tool đọc phụ đề có sẵn hoặc nghe bằng Whisper (tải khoảng 480 MB ở lần đầu). Chỉ dùng video của bạn hoặc được phép dùng lại. YouTube đổi cách tải thì cập nhật `yt-dlp`.

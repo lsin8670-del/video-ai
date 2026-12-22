@@ -70,10 +70,27 @@ class YouTube(unittest.TestCase):
         ask, page = self.connect()
         self.assertEqual((ask["login_hint"], ask["code_challenge_method"], page.status_code), ("a@gmail.com", "S256", 200))
         self.assertIn("Kênh &lt;thử&gt;", page.text)
-        self.assertEqual(self.web.get("/api/youtube").json(), {"ready": True, "back": "http://127.0.0.1:8765/youtube/xong", "channels": [{"id": "UC1", "title": "Kênh <thử>"}]})
+        self.assertEqual(self.web.get("/api/youtube").json(), {"ready": True, "back": "http://127.0.0.1:8765/youtube/xong", "channels": [{"id": "UC1", "title": "Kênh <thử>", "plan": app.Plan(email="a@gmail.com").model_dump()}]})
         self.assertEqual((self.data / "youtube.json").stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.web.get("/youtube/xong", params={"state": ask["state"], "code": "ma"}).status_code, 400)  # dùng lại
         self.assertEqual(self.web.delete("/api/youtube/UC1").json()["channels"], [])
+
+    def test_each_channel_keeps_its_own_topic(self):
+        self.connect()
+        plan = {"email": "b@gmail.com", "topic": " Truyện ma Việt Nam ", "lang": "en", "voice": "Mai Anh", "length": "p10"}
+        got = self.web.put("/api/youtube/UC1", json=plan).json()["channels"][0]["plan"]
+        self.assertEqual((got["topic"], got["voice"], got["length"]), ("Truyện ma Việt Nam", "Michael", "p10"))
+        self.assertEqual(self.web.put("/api/youtube/UC9", json=plan).status_code, 404)
+        self.web.delete("/api/youtube/UC1"); self.connect_again()  # ngắt rồi nối lại vẫn còn chủ đề
+        self.assertEqual(self.web.get("/api/youtube").json()["channels"][0]["plan"], {**got, "email": "a@gmail.com"})
+        with patch.object(app.writer, "write", return_value={}) as write:
+            self.web.post("/api/projects", json={"channel": "UC1", "content": "Một câu chuyện đủ dài để viết.", "lang": "en"}); app.runner.submit(int).result()
+        self.assertEqual(write.call_args.args[-1], "Truyện ma Việt Nam")
+        self.assertEqual(self.web.get("/api/projects").json()[0]["channel"], "UC1")
+
+    def connect_again(self):
+        url = self.web.post("/api/youtube/connect", json={"email": "a@gmail.com"}).json()["url"]
+        self.web.get("/youtube/xong", params={"state": dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))["state"], "code": "ma"})
 
     def test_missing_permission_is_explained(self):
         self.google.token = (200, {"access_token": "a", "refresh_token": "r", "scope": youtube.SCOPES.split()[0]})

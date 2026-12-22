@@ -33,7 +33,7 @@ PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", URL.split("://")[-1]}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": []}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": ""}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 
 
@@ -194,22 +194,26 @@ Voice = Annotated[str, AfterValidator(known_voice)]
 Platform = Literal["youtube", "tiktok", "shorts", "ca_hai"]
 Formats = Annotated[list[Literal["ngang", "doc"]], Field(min_length=1, max_length=2)]
 Host = Literal["nu", "nam", "khong"]
+Lang, Length = Literal["vi", "en"], Literal["ngan", "vua", "dai", "p10", "p20"]
+Style, Tone = Literal["so_do", "nguoi_que"], Literal["gan_gui", "tin_tuc", "ke_chuyen"]
 
 
 class NewProject(BaseModel):
-    style: Literal["so_do", "nguoi_que"] = "so_do"
+    channel: str = Field("", max_length=100)
+    style: Style = "so_do"
     voice: Voice = voice.DEFAULT
     platform: Platform = "youtube"
     formats: Formats = ["ngang"]
     host: Host = "nu"
-    tone: Literal["gan_gui", "tin_tuc", "ke_chuyen"] = "gan_gui"
+    tone: Tone = "gan_gui"
     content: str = Field(min_length=20, max_length=60000)
-    lang: str = Field("vi", pattern="^(vi|en)$")
-    length: str = Field("vua", pattern="^(ngan|vua|dai|p10|p20)$")
+    lang: Lang = "vi"
+    length: Length = "vua"
     theme: str = Field("vang", pattern="^(vang|xanh|la|cam)$")
 
 
 class Edit(BaseModel):
+    channel: str = Field("", max_length=100)
     voice: Voice = voice.DEFAULT
     platform: Platform = "youtube"
     formats: Formats = ["ngang"]
@@ -244,8 +248,22 @@ class Client(BaseModel):
     secret: str = Field(min_length=5, max_length=300)
 
 
+Email = Annotated[str, Field(max_length=200, pattern=r"^([^@\s]+@[^@\s]+)?$")]
+
+
 class Connect(BaseModel):
-    email: str = Field("", max_length=200, pattern=r"^([^@\s]+@[^@\s]+)?$")
+    email: Email = ""
+
+
+class Plan(BaseModel):
+    """Định hướng của một kênh: làm về gì, bằng ngôn ngữ và giọng nào."""
+    email: Email = ""
+    topic: str = Field("", max_length=2000)
+    lang: Lang = "vi"
+    voice: Voice = voice.DEFAULT
+    style: Style = "nguoi_que"
+    tone: Tone = "ke_chuyen"
+    length: Length = "vua"
 
 
 class Settings(BaseModel):
@@ -258,7 +276,7 @@ def compose(pid):
     def work(job):
         p = load(pid)
         script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"],
-                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"])
+                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], youtube_file()["plans"].get(p["channel"], {}).get("topic", ""))
         p.update(script)
         save(p)
     start(pid, "write", "AI đang viết kịch bản", work)
@@ -267,7 +285,7 @@ def compose(pid):
 @app.get("/api/projects")
 def projects():
     items = [load(f.parent.name) for f in DATA.glob("*/project.json")]
-    return [{"id": p["id"], "title": p["title"] or p["content"][:70], "created": p["created"], "scenes": len(p["scenes"]),
+    return [{"id": p["id"], "title": p["title"] or p["content"][:70], "channel": p["channel"], "created": p["created"], "scenes": len(p["scenes"]),
              "videos": [f for f in p["videos"] if (DATA / p["id"] / f"{f}.mp4").exists()],
              "seconds": max((v["seconds"] for v in p["videos"].values()), default=0), "posted": bool(p["posts"]),
              "cover": {**{k: p[k] for k in ("style", "cast", "theme", "lang", "host")}, "scenes": p["scenes"][:1], "art": art.used(p["scenes"][:1])} if p["scenes"] else None,
@@ -280,7 +298,7 @@ def create(body: NewProject):
         raise HTTPException(422, "Nội dung quá ngắn.")
     if body.platform == "shorts" and body.length not in ("ngan", "vua"):
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
-    p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "lang": body.lang, "length": body.length,
+    p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "channel": body.channel, "lang": body.lang, "length": body.length,
          "theme": body.theme, "voice": voice.fit(body.voice, body.lang), "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
          "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}}
     (DATA / p["id"]).mkdir(parents=True)
@@ -301,7 +319,7 @@ def edit(pid: str, body: Edit):
     script = writer.clean(body.model_dump(), old["style"])
     if not script["scenes"]:
         raise HTTPException(422, "Cần ít nhất một cảnh có lời đọc.")
-    p = {**old, **script, "theme": body.theme, "voice": voice.fit(body.voice, old["lang"]), "platform": body.platform, "formats": body.formats, "host": body.host}
+    p = {**old, **script, "channel": body.channel, "theme": body.theme, "voice": voice.fit(body.voice, old["lang"]), "platform": body.platform, "formats": body.formats, "host": body.host}
     save(p)
     return view(p)
 
@@ -338,7 +356,7 @@ def make(pid: str, body: Build):
 
 def youtube_file():
     path = DATA / "youtube.json"
-    return json.loads(path.read_text()) if path.exists() else {"client": None, "channels": []}
+    return {"client": None, "channels": [], "plans": {}, **(json.loads(path.read_text()) if path.exists() else {})}
 
 
 def channel_of(cid):
@@ -369,7 +387,7 @@ def post_video(pid: str, body: PostFile):
 @app.get("/api/youtube")
 def youtube_state():
     y = youtube_file()
-    return {"ready": bool(y["client"]), "back": BACK, "channels": [{"id": c["id"], "title": c["title"]} for c in y["channels"]]}
+    return {"ready": bool(y["client"]), "back": BACK, "channels": [{"id": c["id"], "title": c["title"], "plan": y["plans"].get(c["id"])} for c in y["channels"]]}
 
 
 @app.put("/api/youtube")
@@ -381,7 +399,7 @@ def youtube_client(body: Client):
     return youtube_state()
 
 
-asked = {}  # state -> verifier, mỗi lần nối dùng một lần
+asked = {}  # state -> (verifier, Gmail), mỗi lần nối dùng một lần
 BACK = URL + "/youtube/xong"
 
 
@@ -391,13 +409,13 @@ def youtube_connect(body: Connect):
     if not client:
         raise HTTPException(422, "Chưa có Client ID của Google.")
     url, state, verifier = youtube.begin(client, body.email, BACK)
-    asked[state] = verifier
+    asked[state] = verifier, body.email
     return {"url": url}
 
 
 @app.get("/youtube/xong")
 def youtube_done(state: str = "", code: str = "", error: str = ""):
-    verifier = asked.pop(state, None)
+    verifier, email = asked.pop(state, (None, ""))
     page = lambda title, text, status=200: HTMLResponse(f'<!doctype html><html lang="vi"><meta charset="utf-8"><title>{title}</title><link rel="stylesheet" href="/style.css"><main class="alone"><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p><p><a href="/">Về Xưởng video</a></p></main></html>', status)
     if not verifier or not code:
         return page("Chưa nối được kênh", "Bạn đã bấm từ chối." if error == "access_denied" else "Lượt nối này đã hết hạn. Hãy bấm nối lại từ trang chính.", 400)
@@ -406,8 +424,23 @@ def youtube_done(state: str = "", code: str = "", error: str = ""):
         channel = youtube.finish(y["client"], code, verifier, BACK)
     except youtube.YouTubeError as e:
         return page("Chưa nối được kênh", str(e), 400)
-    store(DATA / "youtube.json", {**y, "channels": [c for c in y["channels"] if c["id"] != channel["id"]] + [channel]}, 0o600)
+    if email and channel["id"] in y["plans"]:
+        y["plans"][channel["id"]]["email"] = email
+    elif email:
+        y["plans"][channel["id"]] = Plan(email=email).model_dump()
+    others = [c["id"] for c in y["channels"]]  # nối lại thì giữ nguyên thứ tự
+    y["channels"] = [channel if c == channel["id"] else old for c, old in zip(others, y["channels"])] + ([] if channel["id"] in others else [channel])
+    store(DATA / "youtube.json", y, 0o600)
     return page("Đã nối kênh " + channel["title"], "Từ giờ tool đăng được video lên kênh này. Bạn có thể đóng trang này.")
+
+
+@app.put("/api/youtube/{cid}")
+def youtube_plan(cid: str, body: Plan):
+    channel_of(cid)
+    y = youtube_file()
+    y["plans"][cid] = {**body.model_dump(), "voice": voice.fit(body.voice, body.lang), "topic": body.topic.strip()}
+    store(DATA / "youtube.json", y, 0o600)
+    return youtube_state()
 
 
 @app.delete("/api/youtube/{cid}")
@@ -549,7 +582,8 @@ def change_cut(cid, change):
 
 
 def view_cut(cid):
-    return {**load_cut(cid), "job": jobs.get(cid)}
+    c = load_cut(cid)
+    return {**c, "channel": load(c["project"])["channel"] if c["project"] and (DATA / c["project"] / "project.json").exists() else "", "job": jobs.get(cid)}
 
 
 def cut_source(c):
