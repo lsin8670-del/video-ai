@@ -81,7 +81,7 @@ def digest(p):
 
 
 account = Login(DATA / "dang-nhap.json", store)
-OPEN = {"/dang-nhap", "/dang-nhap.js", "/style.css", "/icon.svg", "/api/login"}
+OPEN = {"/gioi-thieu.html", "/quyen-rieng-tu.html", "/dang-nhap", "/dang-nhap.js", "/style.css", "/icon.svg", "/api/login"}
 
 
 def guarded():

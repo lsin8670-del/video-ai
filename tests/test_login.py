@@ -45,6 +45,11 @@ class LoginTest(unittest.TestCase):
         for bad in ("", ".", "x.y", until, f"{int(until) + 1}.{sign}", f"{until}.é", "²." + sign, "1." + self.account._sign("1")):
             self.assertFalse(self.account.valid(bad), bad)
 
+    def test_google_can_read_the_public_pages(self):
+        web = self.browser()
+        for page in ("gioi-thieu", "quyen-rieng-tu"):
+            self.assertEqual(web.get(f"/{page}.html").status_code, 200)
+
     def test_guessing_is_stopped(self):
         self.account.set("mat-khau-1"); web = self.browser()
         self.assertEqual([self.enter(web, "sai") for _ in range(6)], [403] * 5 + [429])

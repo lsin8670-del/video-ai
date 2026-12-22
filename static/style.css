@@ -165,3 +165,4 @@ dialog form, #youtube[open] { display: grid; gap: 16px; } #youtube { width: min(
 .secret { position: relative; margin-top: 6px; } .secret input { min-height: 48px !important; padding-right: 74px !important; font-size: 16px; } .secret button { position: absolute; right: 5px; top: 5px; min-height: 38px; padding: 4px 12px; font-size: 14px; }
 .door .error { min-height: 45px; padding: 9px 0 0; font-size: 14px; }
 @media (max-width: 480px) { .door form { padding: 24px 20px; } }
+.text { max-width: 720px; margin: 4vh auto; } .text h2 { margin-top: 14px; } .text ul { padding-left: 20px; display: grid; gap: 6px; }
