@@ -14,6 +14,7 @@ import numpy as np
 import art
 import sound
 import voice
+import writer
 from voice import SR
 
 ROOT = Path(__file__).parent
@@ -35,8 +36,9 @@ def mouth(clip):
 def scene_audio(project, index, folder):
     scene, custom = project["scenes"][index], {x["word"]: x["spoken"] for x in project["say"]}
     parts, t, timing = [np.zeros(int(LEAD * SR))], LEAD, {"starts": [], "ends": []}
-    for line in scene["lines"]:
-        a = voice.speak(Path(folder) / "giong", line, project["lang"], project["voice"], custom)
+    for n, line in enumerate(scene["lines"], 1):
+        name, look = writer.speaker(project, scene, n)
+        a = voice.act(voice.speak(Path(folder) / "giong", line, project["lang"], name, custom), look)
         timing["starts"].append(t)
         timing["ends"].append(t + len(a) / SR)
         parts += [a, np.zeros(int(GAP * SR))]

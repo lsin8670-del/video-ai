@@ -1,5 +1,6 @@
 """Máy chủ web của Xưởng video. Chỉ nghe trên máy này."""
 import hashlib
+import html
 import json
 import logging
 import os
@@ -12,7 +13,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field
 
@@ -20,13 +21,14 @@ import art
 import render
 import voice
 import writer
+import youtube
 
 ROOT = Path(__file__).parent
 DATA = Path(os.environ.get("VIDEO_TOOL_DATA", ROOT / "data"))
 PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": []}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": []}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 
 
@@ -50,7 +52,8 @@ def folder(pid):
 
 def load(pid):
     p = {**OLD, **json.loads((folder(pid) / "project.json").read_text())}
-    p["scenes"] = writer.clean(p, p["style"])["scenes"]  # kịch bản cũ chưa có hình và nét mặt
+    fresh = writer.clean(p, p["style"])
+    p["scenes"], p["cast"] = fresh["scenes"], fresh["cast"]  # kịch bản cũ chưa có hình và nét mặt
     return p
 
 
@@ -96,7 +99,7 @@ def start(pid, kind, message, work):
         try:
             work(job)
             job.update(state="done", progress=1)
-        except writer.WriterError as e:
+        except (writer.WriterError, youtube.YouTubeError) as e:
             job.update(state="failed", message=str(e))
         except Exception:
             logging.exception("Việc %s của %s lỗi", kind, pid)
@@ -144,8 +147,28 @@ class Edit(BaseModel):
     theme: str = Field("vang", pattern="^(vang|xanh|la|cam)$")
 
 
+class Post(BaseModel):
+    channel: str = Field(max_length=100)
+    privacy: Literal["public", "unlisted", "private"]
+    kids: bool = False
+
+
 class Build(BaseModel):
     formats: Formats
+    post: Post | None = None
+
+
+class PostFile(Post):
+    format: Literal["ngang", "doc"]
+
+
+class Client(BaseModel):
+    id: str = Field(max_length=300, pattern=r"^\S+\.apps\.googleusercontent\.com$")
+    secret: str = Field(min_length=5, max_length=300)
+
+
+class Connect(BaseModel):
+    email: str = Field("", max_length=200, pattern=r"^([^@\s]+@[^@\s]+)?$")
 
 
 class Settings(BaseModel):
@@ -158,7 +181,7 @@ def compose(pid):
     def work(job):
         p = load(pid)
         script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"],
-                              lambda x, m: job.update(progress=round(x, 3), message=m))
+                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"])
         p.update(script)
         save(p)
     start(pid, "write", "AI đang viết kịch bản", work)
@@ -214,6 +237,8 @@ def rewrite(pid: str):
 @app.post("/api/projects/{pid}/render")
 def make(pid: str, body: Build):
     p, path = load(pid), folder(pid)
+    if body.post:
+        channel_of(body.post.channel)
     formats = [f for f in render.FORMATS if f in body.formats]
     if not p["scenes"] or not formats:
         raise HTTPException(422, "Chưa có kịch bản hoặc chưa chọn khổ video.")
@@ -223,8 +248,95 @@ def make(pid: str, body: Build):
         now = load(pid)
         now["videos"].update({f: {"seconds": seconds, "made": time.time(), "digest": digest(p)} for f in formats})
         save(now)
+        if body.post:  # làm cả hai khổ thì đăng bản ngang, bản dọc có nút đăng riêng
+            try:
+                publish(pid, formats[0], body.post, job)
+            except youtube.YouTubeError as e:
+                raise youtube.YouTubeError(f"Video đã làm xong nhưng chưa đăng được. {e}")
     start(pid, "render", "Đang chờ tới lượt", work)
     return read(pid)
+
+
+def youtube_file():
+    path = DATA / "youtube.json"
+    return json.loads(path.read_text()) if path.exists() else {"client": None, "channels": []}
+
+
+def channel_of(cid):
+    found = next((c for c in youtube_file()["channels"] if c["id"] == cid), None)
+    if not found:
+        raise HTTPException(404, "Kênh này chưa được nối. Vào Kênh YouTube để nối.")
+    return found
+
+
+def publish(pid, fmt, post, job):
+    p, channel = load(pid), channel_of(post.channel)
+    job.update(progress=0, message=f"Đang đăng lên {channel['title']}")
+    video = youtube.upload(youtube_file()["client"], channel, folder(pid) / f"{fmt}.mp4", youtube.details(p, post.privacy, post.kids), lambda x: job.update(progress=round(x, 3)))
+    now = load(pid)
+    now["posts"].append({"format": fmt, "channel": channel["title"], "privacy": post.privacy, "url": "https://youtu.be/" + video, "at": time.time()})
+    save(now)
+
+
+@app.post("/api/projects/{pid}/youtube")
+def post_video(pid: str, body: PostFile):
+    channel_of(body.channel)
+    if not (folder(pid) / f"{body.format}.mp4").exists():
+        raise HTTPException(404, "Chưa có video ở khổ này.")
+    start(pid, "post", "Đang chờ tới lượt đăng", lambda job: publish(pid, body.format, body, job))
+    return read(pid)
+
+
+@app.get("/api/youtube")
+def youtube_state():
+    y = youtube_file()
+    return {"ready": bool(y["client"]), "channels": [{"id": c["id"], "title": c["title"]} for c in y["channels"]]}
+
+
+@app.put("/api/youtube")
+def youtube_client(body: Client):
+    y = youtube_file()
+    if y["client"] and y["client"]["id"] != body.id:
+        y["channels"] = []  # quyền của kênh chỉ dùng được với đúng client đã xin
+    store(DATA / "youtube.json", {**y, "client": body.model_dump()}, 0o600)
+    return youtube_state()
+
+
+asked = {}  # state -> verifier, mỗi lần nối dùng một lần
+BACK = f"http://127.0.0.1:{PORT}/youtube/xong"
+
+
+@app.post("/api/youtube/connect")
+def youtube_connect(body: Connect):
+    client = youtube_file()["client"]
+    if not client:
+        raise HTTPException(422, "Chưa có Client ID của Google.")
+    url, state, verifier = youtube.begin(client, body.email, BACK)
+    asked[state] = verifier
+    return {"url": url}
+
+
+@app.get("/youtube/xong")
+def youtube_done(state: str = "", code: str = "", error: str = ""):
+    verifier = asked.pop(state, None)
+    page = lambda title, text, status=200: HTMLResponse(f'<!doctype html><html lang="vi"><meta charset="utf-8"><title>{title}</title><link rel="stylesheet" href="/style.css"><main><h1>{html.escape(title)}</h1><p>{html.escape(text)}</p><p><a href="/">Về Xưởng video</a></p></main></html>', status)
+    if not verifier or not code:
+        return page("Chưa nối được kênh", "Bạn đã bấm từ chối." if error == "access_denied" else "Lượt nối này đã hết hạn. Hãy bấm nối lại từ trang chính.", 400)
+    try:
+        y = youtube_file()
+        channel = youtube.finish(y["client"], code, verifier, BACK)
+    except youtube.YouTubeError as e:
+        return page("Chưa nối được kênh", str(e), 400)
+    store(DATA / "youtube.json", {**y, "channels": [c for c in y["channels"] if c["id"] != channel["id"]] + [channel]}, 0o600)
+    return page("Đã nối kênh " + channel["title"], "Từ giờ tool đăng được video lên kênh này. Bạn có thể đóng trang này.")
+
+
+@app.delete("/api/youtube/{cid}")
+def youtube_forget(cid: str):
+    youtube.forget(channel_of(cid))
+    y = youtube_file()
+    store(DATA / "youtube.json", {**y, "channels": [c for c in y["channels"] if c["id"] != cid]}, 0o600)
+    return youtube_state()
 
 
 def scene_of(pid, index):
@@ -251,7 +363,8 @@ def timing(pid: str, index: int):
 def reread(pid: str, index: int):
     busy(pid)
     p = scene_of(pid, index)
-    voice.forget(folder(pid) / "giong", p["scenes"][index]["lines"], p["lang"], p["voice"], {x["word"]: x["spoken"] for x in p["say"]})
+    for n, line in enumerate(p["scenes"][index]["lines"], 1):
+        voice.forget(folder(pid) / "giong", [line], p["lang"], writer.speaker(p, p["scenes"][index], n)[0], {x["word"]: x["spoken"] for x in p["say"]})
     for v in p["videos"].values():
         v["digest"] = ""
     save(p)

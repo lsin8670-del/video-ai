@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 sys.path[:0] = [str(Path(__file__).parent.parent), str(Path(__file__).parent)]
-import art, render, sound, writer
+import art, render, sound, voice, writer
 import test_stage
 from writer import ACTIONS, FACES, LIGHTS, LOOKS, PLACES, SHIRTS, WEATHERS, clean
 
@@ -43,7 +43,7 @@ class Script(unittest.TestCase):
     def test_clean_repairs_the_acting(self):
         s = clean({"cast": [{"name": "Nam", "look": "khủng long"}, {"name": "Nam"}, {"name": "Lan", "look": "nu", "shirt": "do"}],
                    "scenes": [{"place": "mặt trăng", "lines": ["a", "b"], "beats": [beat("Lan", pos=9, line=7), beat("Nam", "di_bo", 5), beat("Ai đó")]}]}, "nguoi_que")
-        self.assertEqual(s["cast"], [{"name": "Nam", "look": "nam", "shirt": "xanh"}, {"name": "Lan", "look": "nu", "shirt": "do"}])
+        self.assertEqual(s["cast"], [{"name": "Nam", "look": "nam", "shirt": "xanh", "voice": ""}, {"name": "Lan", "look": "nu", "shirt": "do", "voice": ""}])
         scene = s["scenes"][0]
         self.assertEqual((scene["place"], scene["light"], scene["weather"]), ("trong", "ngay", "tanh"))
         self.assertEqual([(b["who"], b["do"], b["pos"], b["line"]) for b in scene["beats"]], [("Nam", "dung", 5, 1), ("Lan", "dung", 4, 2)])
@@ -63,6 +63,26 @@ class Script(unittest.TestCase):
         self.assertEqual(ask.call_args.args[3], writer.STORY)
         for name in [*PLACES, *ACTIONS, *LOOKS, *WEATHERS]:
             self.assertIn(name, ask.call_args.args[0])
+
+
+class Voices(unittest.TestCase):
+    def test_each_character_speaks_with_their_own_voice(self):
+        raw = {"cast": CAST, "scenes": [{"place": "nha", "lines": ["Kể.", "Tôi đây."], "beats": [beat("ma", "vao", 4), beat("ma", "dung", 4, 2, talk=True)]}]}
+        with patch.object(writer, "_claude", return_value=raw):
+            p = {**writer.write("nội dung", {}, style="nguoi_que", narrator="Thanh Bình"), "lang": "vi", "voice": "Thanh Bình"}
+        voices = [c["voice"] for c in p["cast"]]
+        self.assertEqual(len({*voices, "Thanh Bình"}), len(CAST) + 1)
+        for c in p["cast"]:
+            self.assertEqual(voice.VOICES[c["voice"]][0], "nam" if c["look"] in ("nam", "ong") else "nữ", c)
+        self.assertEqual([writer.speaker(p, p["scenes"][0], n) for n in (1, 2)], [("Thanh Bình", ""), (p["cast"][-1]["voice"], "ma")])
+        self.assertEqual(writer.speaker({**p, "lang": "en"}, p["scenes"][0], 2), ("Thanh Bình", ""))
+
+    def test_age_and_ghosts_change_the_sound(self):
+        a = np.sin(np.arange(48000) / 20) * .5
+        self.assertLess(len(voice.act(a, "be_gai")), len(a))
+        self.assertGreater(len(voice.act(a, "ong")), len(a))
+        self.assertGreater(np.abs(voice.act(a, "ma")[len(a):]).max(), .02)
+        self.assertIs(voice.act(a, "nu"), a)
 
 
 class Long(unittest.TestCase):

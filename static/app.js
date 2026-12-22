@@ -19,7 +19,7 @@ const LENGTHS = { ngan: "Ngắn, dưới 1 phút", vua: "Vừa, 1-2 phút", dai:
 const THEMES = { vang: "Vàng", xanh: "Xanh dương", la: "Xanh lá", cam: "Cam" };
 const FORMATS = { ngang: "Ngang 16:9", doc: "Dọc 9:16" };
 const main = document.getElementById("main");
-let voices = [], project, view = "ngang", timer, poll, saving = Promise.resolve(), sound, gallery;
+let voices = [], tube = { ready: false, channels: [] }, project, view = "ngang", timer, poll, saving = Promise.resolve(), sound, gallery;
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -203,6 +203,12 @@ function itemRow(scene, item) {
     el("td", {}, el("button", { className: "plain", title: "Bỏ dòng này", "aria-label": "Bỏ dòng này", onclick: () => { scene.items.splice(scene.items.indexOf(item), 1); changed(true); } }, "×")));
 }
 
+function castVoice(c) {
+  const pick = el("select", { "aria-label": "Giọng của " + c.name, onchange: () => { sound?.pause(); c.voice = pick.value; changed(true); } },
+    el("option", { value: "", selected: !c.voice }, "Người dẫn truyện đọc"), voices.map(v => el("option", { value: v.name, selected: v.name === c.voice }, `${v.name} (${v.about})`)));
+  return el("div", { className: "voice" }, pick, player("Nghe", "outline", async () => `/api/voices/${encodeURIComponent(pick.value || project.voice)}.wav`));
+}
+
 /* Bảng nhân vật của cả video. */
 function castTable() {
   const rows = project.cast.map((c, i) => el("tr", {},
@@ -214,15 +220,16 @@ function castTable() {
     } })),
     el("td", {}, el("select", { "aria-label": "Dáng người của " + c.name, onchange: e => { c.look = e.target.value; changed(true); } }, Object.entries(LOOKS).map(([k, v]) => el("option", { value: k, selected: k === c.look }, v)))),
     el("td", {}, el("select", { "aria-label": "Màu áo của " + c.name, onchange: e => { c.shirt = e.target.value; changed(true); } }, Object.entries(SHIRTS).map(([k, v]) => el("option", { value: k, selected: k === c.shirt }, v)))),
+    project.lang === "vi" ? el("td", {}, castVoice(c)) : null,
     el("td", {}, el("button", { className: "plain", title: "Bỏ nhân vật này", "aria-label": "Bỏ nhân vật " + c.name, onclick: () => {
       if (!confirm(`Bỏ ${c.name} khỏi mọi cảnh?`)) return;
       project.cast.splice(i, 1); project.scenes.forEach(s => s.beats = s.beats.filter(b => b.who !== c.name)); changed(true);
     } }, "×"))));
   return el("section", { className: "cast" }, el("h2", {}, "Nhân vật"),
-    rows.length ? el("table", { className: "items people" }, el("thead", {}, el("tr", {}, ["Tên", "Dáng người", "Màu áo", ""].map(h => el("th", {}, h)))), el("tbody", {}, rows)) : null,
+    rows.length ? el("table", { className: "items people" }, el("thead", {}, el("tr", {}, ["Tên", "Dáng người", "Màu áo", ...(project.lang === "vi" ? ["Giọng nói"] : []), ""].map(h => el("th", {}, h)))), el("tbody", {}, rows)) : null,
     project.cast.length < 8 ? el("button", { className: "outline", onclick: () => {
       let n = project.cast.length + 1; while (project.cast.some(x => x.name === "Nhân vật " + n)) n++;
-      project.cast.push({ name: "Nhân vật " + n, look: "nam", shirt: Object.keys(SHIRTS)[n % 6] }); changed(true);
+      project.cast.push({ name: "Nhân vật " + n, look: "nam", shirt: Object.keys(SHIRTS)[n % 6], voice: "" }); changed(true);
     } }, "Thêm nhân vật") : null);
 }
 
@@ -314,7 +321,53 @@ function results() {
     el("div", { className: "row" }, el("a", { href: `/api/projects/${project.id}/files/${f}.mp4?tai=true` }, "Tải video"), el("a", { href: `/api/projects/${project.id}/files/phu-de.srt?tai=true` }, "Tải phụ đề"),
       el("span", { className: "hint" }, `${Math.floor(v.seconds / 60)}:${String(Math.round(v.seconds % 60)).padStart(2, "0")}`)),
     el("p", { className: "hint stale", hidden: !v.stale, "data-f": f }, "Video này chưa có các thay đổi mới nhất. Bấm Làm video để cập nhật."),
-    project.platform === "shorts" && v.seconds > 180 ? el("p", { className: "warn" }, "Dài hơn 3 phút nên không đăng được dưới dạng Shorts.") : null)));
+    project.platform === "shorts" && v.seconds > 180 ? el("p", { className: "warn" }, "Dài hơn 3 phút nên không đăng được dưới dạng Shorts.") : null,
+    el("div", { className: "row" },
+      tube.channels.length ? el("button", { className: "outline", onclick: () => askPost(f, v) }, "Đăng YouTube") : el("button", { className: "outline", onclick: openTube }, "Nối kênh YouTube"),
+      el("button", { className: "outline", title: "Chép mô tả, tải video về và mở trang đăng của TikTok", onclick: guard(async () => {
+        await navigator.clipboard.writeText(project.caption || project.title);
+        window.open("https://www.tiktok.com/tiktokstudio/upload", "_blank", "noopener");
+        el("a", { href: `/api/projects/${project.id}/files/${f}.mp4?tai=true` }).click();
+        toast("Đã chép mô tả và đang tải video. Kéo file vào trang TikTok rồi dán mô tả.");
+      }) }, "Đăng TikTok")),
+    (project.posts || []).filter(p => p.format === f).map(p => el("p", { className: "hint" }, `${PRIVACY[p.privacy]} trên ${p.channel}, ${new Date(p.at * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}: `, el("a", { href: p.url, target: "_blank", rel: "noopener" }, "Xem trên YouTube"))))));
+}
+
+const PRIVACY = { public: "Công khai", unlisted: "Không công khai, ai có link thì xem", private: "Riêng tư" };
+/* Ô chọn kênh, chế độ và đối tượng. value() trả về null khi không đăng. */
+const chosen = {};   // lựa chọn "Làm xong thì" của từng video, giữ qua mỗi lần vẽ lại trang
+function postOptions(none) {
+  const kept = none ? chosen[project.id] ||= { channel: "", kids: false } : { kids: false };
+  const list = Object.fromEntries(tube.channels.map(c => [c.id, none ? "Đăng lên " + c.title : c.title]));
+  const channel = select({ ...(none ? { "": none } : {}), ...list }, none ? (list[kept.channel] ? kept.channel : "") : list[localStorage.channel] ? localStorage.channel : tube.channels[0]?.id, () => { kept.channel = channel.value; show(); });
+  const privacy = select(PRIVACY, localStorage.privacy || "private", () => localStorage.privacy = privacy.value), kids = el("input", { type: "checkbox", checked: kept.kids, onchange: () => kept.kids = kids.checked });
+  const more = [field("Ai xem được", privacy), el("label", { className: "check" }, kids, "Video dành cho trẻ em")];
+  const show = () => more.forEach(m => m.hidden = !channel.value);
+  show();
+  return { nodes: [field(none ? "Làm xong thì" : "Kênh", channel), ...more], value: () => {
+    if (!channel.value) return null;
+    localStorage.channel = channel.value; localStorage.privacy = privacy.value;
+    return { channel: channel.value, privacy: privacy.value, kids: kids.checked };
+  } };
+}
+
+function askPost(f, v) {
+  const options = postOptions(), box = el("dialog", {}), again = project.posts.some(p => p.format === f);
+  const go = el("button", { className: "main", onclick: guard(async () => {
+    go.disabled = true;
+    try {
+      await saved();
+      project = await api(`/projects/${project.id}/youtube`, "POST", { format: f, ...options.value() });
+      box.close(); draw(); scrollTo({ top: 0 }); watch();
+    } finally { go.disabled = false; }
+  }) }, "Đăng");
+  box.append(el("div", { className: "fields" }, el("h2", {}, "Đăng lên YouTube"), el("p", {}, el("b", {}, project.title)), el("p", { className: "hint" }, "Tiêu đề, mô tả và thẻ lấy từ mục Nội dung để đăng."),
+    again ? el("p", { className: "warn" }, "Khổ này đã đăng rồi. Đăng tiếp sẽ tạo thêm một video mới trên kênh.") : null,
+    v.stale ? el("p", { className: "warn" }, "Video này chưa có các thay đổi mới nhất.") : null,
+    v.seconds > 900 ? el("p", { className: "warn" }, "Video dài hơn 15 phút: kênh phải xác minh số điện thoại ở youtube.com/verify thì YouTube mới nhận.") : null,
+    options.nodes, el("div", { className: "row end" }, el("button", { className: "plain", onclick: () => box.close() }, "Đóng"), go)));
+  box.addEventListener("close", () => box.remove());
+  document.body.append(box); box.showModal();
 }
 
 function status() {
@@ -349,6 +402,19 @@ function details() {
   el("details", {}, el("summary", {}, "Nội dung gốc"), el("p", { style: "white-space:pre-wrap;overflow-wrap:anywhere" }, project.content))];
 }
 
+function scriptButtons() {
+  const other = project.style === "nguoi_que" ? "so_do" : "nguoi_que";
+  const twin = el("button", { className: "plain", title: "Tạo video mới từ cùng nội dung, video này giữ nguyên", onclick: guard(async () => {
+    twin.disabled = true;
+    try {
+      await saved();
+      const { content, lang, length, theme, voice, platform, formats, tone, host } = project;
+      location.hash = (await api("/projects", "POST", { style: other, content, lang, length, theme, voice, platform, formats, tone: other === "nguoi_que" ? "ke_chuyen" : tone, host })).id;
+    } finally { twin.disabled = false; }
+  }) }, "Làm bản " + STYLES[other].toLowerCase());
+  return [el("button", { className: "plain", onclick: guard(rewrite) }, "Viết lại"), twin];
+}
+
 function dock() {
   const boxes = Object.entries(FORMATS).map(([f, name]) => el("label", { className: "check" }, el("input", { type: "checkbox", checked: project.formats.includes(f), onchange: e => {
     const next = Object.keys(FORMATS).filter(x => x === f ? e.target.checked : project.formats.includes(x));
@@ -359,20 +425,12 @@ function dock() {
     go.disabled = true;
     try {
       await saved();
-      project = await api(`/projects/${project.id}/render`, "POST", { formats: project.formats });
+      project = await api(`/projects/${project.id}/render`, "POST", { formats: project.formats, post: after?.value() || null });
       draw(); scrollTo({ top: 0 }); watch();
     } finally { go.disabled = false; }
   }) }, "Làm video");
-  const other = project.style === "nguoi_que" ? "so_do" : "nguoi_que";
-  const twin = el("button", { className: "plain", title: "Tạo video mới từ cùng nội dung, video này giữ nguyên", onclick: guard(async () => {
-    twin.disabled = true;
-    try {
-      await saved();
-      const { content, lang, length, theme, voice, platform, formats, tone, host } = project;
-      location.hash = (await api("/projects", "POST", { style: other, content, lang, length, theme, voice, platform, formats, tone: other === "nguoi_que" ? "ke_chuyen" : tone, host })).id;
-    } finally { twin.disabled = false; }
-  }) }, "Làm bản " + STYLES[other].toLowerCase());
-  return el("div", { className: "dock" }, el("div", {}, boxes, el("span", { className: "grow" }), el("button", { className: "plain", onclick: guard(rewrite) }, "Viết lại kịch bản"), twin, go));
+  const after = tube.channels.length ? postOptions("Chỉ lưu trên máy") : null;
+  return el("div", { className: "dock" }, el("div", {}, boxes, after ? el("div", { className: "after" }, after.nodes) : null, el("span", { className: "grow" }), go));
 }
 
 function draw() {
@@ -384,7 +442,7 @@ function draw() {
     status(), results(),
     ready && project.lang === "vi" ? el("div", { style: "margin-top:18px;max-width:560px" }, speaker(project.voice, v => { project.voice = v; changed(); }).node) : null,
     ready && project.style === "nguoi_que" ? castTable() : null,
-    ready ? el("div", { className: "row", style: "margin:22px 0 18px" }, el("h2", { className: "grow" }, `Kịch bản, ${project.scenes.length} cảnh, ${minutes()}`),
+    ready ? el("div", { className: "row", style: "margin:22px 0 18px" }, el("h2", { className: "grow" }, `Kịch bản, ${project.scenes.length} cảnh, ${minutes()}`), scriptButtons(),
       project.style === "nguoi_que" ? null : el("label", { style: "width:150px" }, "Nhân vật", select(HOSTS, project.host, e => { project.host = e.target.value; changed(true); })),
       project.style === "nguoi_que" ? null : el("label", { style: "width:150px" }, "Màu", select(THEMES, project.theme, e => { project.theme = e.target.value; changed(); })),
       el("label", { style: "width:190px" }, "Xem hình theo khổ", select(FORMATS, view, e => { view = e.target.value; draw(); }))) : null,
@@ -413,7 +471,7 @@ async function route() {
   if (timer) await flush(false);
   const id = location.hash.slice(1);
   try {
-    if (!voices.length) [voices] = await Promise.all([api("/voices"), Stage.ready()]);
+    if (!voices.length) [voices, tube] = await Promise.all([api("/voices"), api("/youtube"), Stage.ready()]);
     if (!id) { main.className = ""; await home(); return; }
     project = await api("/projects/" + id);
     view = project.formats[0];
@@ -437,6 +495,27 @@ form.onsubmit = async e => {
     box.close(); toast("Đã lưu cài đặt AI.");
   } catch (err) { problem.textContent = err.message; problem.hidden = false; }
 };
+const tubeBox = document.getElementById("youtube"), connectForm = document.getElementById("connect-form"), clientForm = document.getElementById("client-form"), tubeProblem = document.getElementById("youtube-error");
+function showTube(client = !tube.ready) {
+  connectForm.hidden = client; clientForm.hidden = !client; tubeProblem.hidden = true;
+  document.getElementById("change-client").hidden = client;
+  document.getElementById("channels").replaceChildren(...tube.channels.map(c => el("li", {}, el("b", { className: "grow" }, c.title), el("button", { className: "plain danger", onclick: guard(async () => {
+    if (!confirm(`Ngắt kênh "${c.title}" khỏi tool? Video đã đăng vẫn còn trên kênh.`)) return;
+    tube = await api("/youtube/" + encodeURIComponent(c.id), "DELETE"); showTube(); if (project && location.hash.length > 1) draw();
+  }) }, "Ngắt"))));
+}
+const tubeTry = fn => async e => { e.preventDefault(); try { await fn(); } catch (err) { tubeProblem.textContent = err.message; tubeProblem.hidden = false; } };
+async function openTube() { try { tube = await api("/youtube"); } catch (e) { toast(e.message); return; } showTube(); tubeBox.showModal(); }
+document.getElementById("open-youtube").onclick = openTube;
+document.getElementById("close-youtube").onclick = () => tubeBox.close();
+document.getElementById("change-client").onclick = () => showTube(true);
+clientForm.onsubmit = tubeTry(async () => {
+  let c;
+  try { c = JSON.parse(await clientForm.file.files[0].text()).installed; } catch { }
+  if (!c?.client_id) throw new Error("Hãy chọn file JSON của client loại Desktop app.");
+  tube = await api("/youtube", "PUT", { id: c.client_id, secret: c.client_secret }); clientForm.reset(); showTube();
+});
+connectForm.onsubmit = tubeTry(async () => { if (timer) await flush(false); location.href = (await api("/youtube/connect", "POST", { email: connectForm.email.value.trim() })).url; });
 const pictures = document.getElementById("pictures");
 document.getElementById("close-pictures").onclick = () => pictures.close();
 addEventListener("hashchange", route);

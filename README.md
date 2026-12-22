@@ -28,8 +28,13 @@ Cần `ffmpeg`, Node 22 trở lên và Google Chrome. Giọng Việt (VieNeu-TTS
     U=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/high/en_US-ljspeech-high.onnx
     curl -L $U -o voices/en.onnx && curl -L $U.json -o voices/en.onnx.json
 
+## Đăng YouTube
+
+Bấm "Kênh YouTube" trên trang và làm theo các bước để tạo Client ID của Google (một lần), rồi nối kênh. Quyền đăng nằm trong `data/youtube.json`, chỉ tài khoản của bạn trên máy đọc được. TikTok không cấp quyền đăng tự động cho công cụ cá nhân, nên nút "Đăng TikTok" chép mô tả, tải video và mở trang đăng của TikTok.
+
 ## Mã nguồn
 
+- `youtube.py`: nối kênh và đăng video.
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.

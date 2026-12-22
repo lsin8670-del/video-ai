@@ -10,6 +10,8 @@
 <body>
 <header class="bar">
   <a class="brand" href="#">Xưởng video</a>
+  <span class="grow"></span>
+  <button class="plain" id="open-youtube">Kênh YouTube</button>
   <button class="plain" id="open-settings">Cài đặt AI</button>
 </header>
 <main id="main"></main>
@@ -24,6 +26,28 @@
     <p class="error" id="settings-error" hidden></p>
     <div class="row end"><button class="plain" value="cancel" formnovalidate>Đóng</button><button class="main" value="save">Lưu</button></div>
   </form>
+</dialog>
+<dialog id="youtube" aria-labelledby="youtube-title">
+  <h2 id="youtube-title">Kênh YouTube</h2>
+  <ul class="projects" id="channels"></ul>
+  <form id="connect-form">
+    <label>Gmail của kênh<input name="email" type="email" autocomplete="email" placeholder="ten@gmail.com"></label>
+    <p class="hint">Google mở trang riêng để bạn đăng nhập và bấm cho phép. Tool không hỏi và không lưu mật khẩu.</p>
+    <div class="row end"><button class="main">Nối kênh</button></div>
+  </form>
+  <form id="client-form">
+    <p>Chỉ làm một lần, để Google cho tool này đăng video:</p>
+    <ol>
+      <li>Vào <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> bằng Gmail của kênh, tạo một dự án.</li>
+      <li>Bật <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+      <li>Ở <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, điền tên ứng dụng. Phần Audience chọn Personal, hoặc External rồi bấm Publish app. Đừng để Testing, vì sau 7 ngày sẽ phải nối lại.</li>
+      <li>Ở <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, tạo client loại Desktop app, tải file JSON về rồi chọn ở đây.</li>
+    </ol>
+    <label>File JSON vừa tải<input name="file" type="file" accept=".json,application/json"></label>
+    <div class="row end"><button class="main">Lưu</button></div>
+  </form>
+  <p class="error" id="youtube-error" hidden></p>
+  <div class="row"><button class="plain" id="change-client">Đổi file JSON</button><span class="grow"></span><button class="plain" id="close-youtube">Đóng</button></div>
 </dialog>
 <dialog id="pictures" aria-labelledby="pictures-title">
   <form method="dialog" id="pictures-form">

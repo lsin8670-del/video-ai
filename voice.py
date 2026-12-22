@@ -90,6 +90,20 @@ def speak(folder, line, lang, name, custom):
         return np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
 
 
+def act(a, look):
+    """Đổi giọng theo dáng nhân vật: trẻ con cao và nhanh hơn, người già trầm và chậm hơn, hồn ma có tiếng vọng."""
+    speed = {"be_trai": 1.14, "be_gai": 1.12, "ong": 0.94, "ba": 0.95}.get(look)
+    if speed:
+        return np.interp(np.arange(int(len(a) / speed)) * speed, np.arange(len(a)), a)
+    if look == "ma":
+        out = np.concatenate([a, np.zeros(int(SR * .7))])
+        for n in range(1, 5):
+            late = int(SR * .13 * n)
+            out[late:late + len(a)] += a * .42 ** n
+        return out * min(1, .95 / max(np.abs(out).max(), 1e-4))
+    return a
+
+
 def forget(folder, lines, lang, name, custom):
     for line in lines:
         cached(folder, pronounce(line, custom), lang, name).unlink(missing_ok=True)
