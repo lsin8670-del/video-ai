@@ -153,6 +153,7 @@ class Lich(unittest.TestCase):
         app.start("tay", "x", "", lambda job: order.append("tay")); self.queue.run()
         self.assertEqual((self.built, order), ([], ["tay", "tay"]))
         self.go(self.now); self.assertEqual((len(self.built), len(self.state()["cho"]), self.channel()["failed"]), (1, 1, []))
+        self.assertEqual([c.args[0] for c in self.tell.call_args_list], ["duyet"])  # nhường máy không phải là lỗi
 
     def test_a_disconnected_channel_stops(self):
         self.plan(); self.now = at(21, 19); app.planner.tick(); self.link("UC2"); app.planner.tick(); self.link("UC1", "UC2")

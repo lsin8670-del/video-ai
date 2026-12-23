@@ -211,7 +211,7 @@ def start(pid, kind, message, work):
         except Exception:
             logging.exception("Việc %s của %s lỗi", kind, pid)
             job.update(state="failed", message="Có lỗi khi xử lý. Hãy thử lại, chi tiết nằm trong log của tool.")
-        if job["state"] == "failed":
+        if job["state"] == "failed" and not job.soft:  # lịch còn thử lại, hỏng hẳn thì lịch tự báo
             tell_failed(pid, job)
     runner.submit(run)
 
@@ -440,7 +440,8 @@ def make(pid: str, body: Build):
                 make_covers(pid)
             except Exception:  # video đã xong, thiếu ảnh bìa thì vẫn dùng được và có nút làm lại
                 logging.exception("Không làm được ảnh bìa cho %s", pid)
-        bao.tell("xong", f"Đã làm xong video: {now['title'] or 'Video mới'}", pid)
+        if not job.soft:  # video của lịch có tin chờ duyệt riêng
+            bao.tell("xong", f"Đã làm xong video: {now['title'] or 'Video mới'}", pid)
         auto_after(pid)
         if body.post:  # làm cả hai khổ thì đăng bản ngang, bản dọc có nút đăng riêng
             try:
