@@ -5,7 +5,7 @@ Dán nội dung, chọn nơi đăng (YouTube, YouTube Shorts hoặc TikTok), AI 
 Có hai kiểu video:
 
 - **Sơ đồ động**: chữ, số liệu, biểu đồ, hình minh hoạ và nhân vật dẫn chuyện.
-- **Kể chuyện người que**: người que vẽ tay diễn lại câu chuyện trong các bối cảnh, có thời tiết và tiếng động. AI chọn nhân vật, bối cảnh và hành động theo từng câu, sửa được trên trang.
+- **Kể chuyện người que**: người que vẽ tay diễn lại câu chuyện trong các bối cảnh, có thời tiết và tiếng động. AI chọn nhân vật, bối cảnh và hành động theo từng câu, sửa được trên trang. Có sẵn cảnh Việt Nam như đình làng, giếng cổ, bến đò, và các loại ma như Ma Da, Ma Trơi, Ma Xó, Ma Lai (chọn trong tab "Nhân vật").
 
 ## Cài đặt
 

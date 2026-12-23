@@ -16,7 +16,7 @@
   const SHIRTS = { xanh: "#3F6A94", do: "#A9503F", la: "#5E7B4C", vang: "#B8863B", tim: "#6A5785", ngoc: "#3E7C80", trang: "#E6E2D4", den: "#2C2A2E" }, CROWD = Object.values(SHIRTS);
   const SKY = { ngay: ["#86AFC0", "#DCD9BE"], chieu: ["#8A5A5E", "#E9A564"], dem: ["#161B2C", "#4A4247"] };
   const SHADE = { ngay: null, chieu: "#F0BE92", dem: "#9BA0BE" };   // nhân màu lên bối cảnh
-  const OUTDOOR = ["pho", "lang_que", "cho"], OPEN = [...OUTDOOR, "biet_thu"];   // nơi đi bộ được, nơi thấy trời
+  const OUTDOOR = ["pho", "lang_que", "cho", "nghia_dia", "ben_do", "duong_tre"], OPEN = [...OUTDOOR, "biet_thu", "dinh_lang", "gieng"];   // nơi đi bộ được, nơi thấy trời
 
   let c, V, boil = 0, seed = 0, rain = 0, now = 0;
   const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -78,24 +78,64 @@
     return [(x0 + x1) / 2 - dy / d * h * bend, (y0 + y1) / 2 + dx / d * h * bend];
   }
   const STRIDE = 92;
-  /* o: x, y, size, face (1 phải, -1 trái), walked (quãng đường đã đi), moving 0-1, pose, k (0-1 mức vào tư thế), aim, mood, talk, icon, look, shirt, id, T, back */
+  /* ---------- các loại ma ---------- */
+  const dye = (a, b, k) => "#" + [1, 3, 5].map(i => Math.round(mix(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), k)).toString(16).padStart(2, "0")).join("");
+  function flame(x, y, w, h, T, fill, width) {                         // ngọn lửa đáy ở (x, y), ngọn lay theo thời gian
+    const f = i => Math.sin(T * (5 + i) + i * 2.3 + x) * w * .07;
+    curve([[x, y], [x - w * .38, y - h * .06], [x - w * .52, y - h * .3], [x - w * .36 + f(1), y - h * .56], [x - w * .3 + f(2), y - h * .8], [x - w * .1, y - h * .7], [x + f(3), y - h], [x + f(3) + 2, y - h * 1.1], [x + w * .1 + f(3), y - h * .9], [x + w * .2, y - h * .66], [x + w * .36 + f(4), y - h * .78], [x + w * .4, y - h * .5], [x + w * .52, y - h * .28], [x + w * .36, y - h * .05]], true, 1.4); paint(fill, width, "#0D4A50");
+  }
+  const blaze = (x, y, w, h, T) => { flame(x, y, w, h, T, "#1F9C95", Math.min(6, w * .1)); flame(x, y - h * .04, w * .72, h * .74, T + 1, "#5FE0BE", 0); flame(x, y - h * .07, w * .44, h * .46, T + 2, "#D9FFE9", 0); };
+  function weed(x, y, l, T, k, fill = "#3F6B3A") {                     // một dải rong nước mềm, vài lá dài rủ xuống
+    const p = i => [x + Math.sin(T * 1.3 + k + i * 1.2) * i * 3, y + l * i / 4]; line([p(0), p(1), p(2), p(3), p(4)], 7, "#1D2F22", .8); line([p(0), p(1), p(2), p(3), p(4)], 4, fill, .8);
+    for (let i = 1; i < 4; i++) { const e = i % 2 ? 1 : -1, [a, b] = p(i); c.beginPath(); c.moveTo(a, b - 6); c.quadraticCurveTo(a + e * 13, b, a + e * 10, b + 24); c.quadraticCurveTo(a + e * 4, b + 10, a, b - 6); paint(fill, 2); }
+  }
+  // body vẽ thân, gốc ở hông, ground là khoảng cách tới đất. crown vẽ phần đè lên mặt, gốc ở tâm đầu.
+  const GHOSTS = {
+    ma_da: { skin: "#A3C4B6", hair: "#13211F", halo: "#7FD0BC", dress: "#2C6A66",
+      body(o, T, ground) {
+        const up = o.pose === "nga" ? 1 - o.k : 1; c.globalAlpha = .55 * up; c.beginPath(); c.ellipse(0, ground + 2, 96, 15, 0, 0, TAU); c.fillStyle = "#6FA8A0"; c.fill(); c.globalAlpha = 1; gown(o, T);
+        for (const [x, y, l, k] of [[-31, -82, 128, 1], [36, -40, 118, 3]]) weed(x, y, l, T, k);
+        if (up === 1) for (let i = 0; i < 7; i++) { const q = (T * .8 + hash(i * 5)) % 1; c.globalAlpha = 1 - q * .6; oval(-48 + i * 16, mix(98, ground, q * q), 4, 7, .3); paint("#A9E2DA", 2); } c.globalAlpha = 1;
+      },
+      crown(T) { for (const [x, l] of [[-56, 150], [-45, 176], [-33, 128], [55, 152], [64, 120]]) line([[x * .7, -44], [x, 10], [x + Math.sin(T * 1.5 + x) * 3, l - 40]], 7, "#13211F"); weed(-46, -46, 130, T, 5, "#5B8A45"); weed(50, -42, 84, T, 6, "#5B8A45"); line([[-46, -44], [-10, -60], [30, -58], [52, -40]], 8, "#1D2F22"); line([[-46, -44], [-10, -60], [30, -58], [52, -40]], 5, "#5B8A45"); for (const [x, k] of [[-30, .2], [44, .7]]) { const q = (T * .7 + k) % 1; oval(x, 30 + q * 70, 4, 7, .3); paint("#A9E2DA", 2); } } },
+    ma_troi: { bare: true, flame: true, halo: "#3FE0C4", glare: .75, high: 400, sclera: "#0B3038", pupil: "#E4FFF4",
+      body(o, T) {
+        for (const [i, r, high, size] of [[0, 150, -196, 46], [1, 118, -8, 36], [2, 172, -84, 32], [3, 90, 62, 28]]) { const a = T * (.5 + i * .13) + i * 2.4, x = Math.cos(a) * r, y = high + Math.sin(a * 1.7) * 26; glow(x, y - 14, 60, "#3FE0C4", .5); blaze(x, y, size, size * 1.6, T + i * 3); }
+        blaze(0, -64, 176, 208, T);
+      } },
+    ma_xo: { thin: true, reach: 1.32, skin: "#A9A294", hair: "#2B2521", halo: "#A79C86", dress: "#453D35", deep: .82, sclera: "#191513", pupil: "#F4EACF",
+      body(o, T, ground) {
+        const f = i => Math.sin(T * 1.3 + i * 1.7) * 4, g = ground - 6; curve([[-17, -90], [0, -100], [17, -90], [21, -20], [25, 50], [31 + f(1), g], [17, g - 26], [7 + f(2), g - 2], [-5, g - 30], [-15 + f(3), g - 6], [-29 + f(4), g - 16], [-25, 50], [-21, -20]], true, 1.2); paint(o.shirt, 6);
+        for (const [a, b] of [[-14, 14], [8, 40], [-6, 74]]) line([[a - 5, b], [a + 3, b + 9], [a + 13, b + 3]], 3, "#40382F");
+      },
+      crown(T) { curve([[-63, 10], [-68, -34], [-38, -68], [4, -76], [44, -64], [68, -30], [62, 8], [52, -22], [34, -34], [18, -22], [-4, -36], [-22, -20], [-44, -30]], true, 1.6); paint("#2B2521", 5); for (const [x, l] of [[-60, 74], [-50, 40], [-24, 4], [50, 34], [60, 66]]) line([[x * .9, -30], [x * 1.05, l * .4], [x * 1.1 + Math.sin(T * 1.2 + x) * 3, l]], 5, "#2B2521"); } },
+    ma_lai: { bare: true, skin: "#DDCFC6", hair: "#130D11", halo: "#C8402F", high: 370, sclera: "#FFF0C4", pupil: "#C3261A", fangs: true,
+      body(o, T) {
+        const f = (i, a) => Math.sin(T * 2 + i * 1.3) * a; glow(0, -30, 170, "#C8402F", .5);
+        curve([[-52, -190], [-88, -150], [-84, -96], [-100 + f(1, 8), -40], [-138 + f(2, 14), -8], [-134 + f(2, 14), -4], [-78 + f(3, 8), -22], [-66 + f(4, 10), 14], [-88 + f(4, 16), 58], [-84 + f(4, 16), 61], [-40 + f(5, 8), 20], [-20 + f(6, 12), 52], [-22 + f(6, 20), 104], [-18 + f(6, 20), 105], [10 + f(7, 9), 34], [36 + f(8, 10), 40], [54 + f(8, 18), 76], [58 + f(8, 18), 74], [52 + f(9, 9), 8], [78 + f(10, 8), -10], [128 + f(10, 14), 6], [130 + f(10, 14), 1], [96 + f(11, 8), -50], [84, -96], [88, -150], [52, -190]], true, 1.4); paint("#130D11", 6);
+        curve([[-40, -108], [0, -92], [42, -108], [48, -84], [2, -66], [-46, -84]], true); paint(o.shirt, 5);   // khăn quàng
+      } },
+  };
+  function gown(o, T) { const f = i => Math.sin(T * 2.2 + i * 1.4) * 9; curve([[-34, -88], [0, -98], [34, -88], [44, -20], [60, 70], [50 + f(1), 112], [22 + f(2), 88], [f(3), 116], [-24 + f(4), 90], [-54 + f(5), 110], [-58, 66], [-44, -20]], true, 1.2); paint(o.shirt, 6); }
+  /* o: x, y, size, face (1 phải, -1 trái), walked (quãng đường đã đi), moving 0-1, pose, k (0-1 mức vào tư thế), aim, mood, talk, icon, look, ghost, shirt, id, T, back */
   function person(o) {
-    const L = LOOKS[o.look] || LOOKS.nam, s = o.size * L.size, m = o.moving || 0, T = o.T, id = o.id || 0, k = o.k || 0, is = p => o.pose === p ? k : 0;
+    const kind = LOOKS[o.look]?.ghost && GHOSTS[o.ghost], L = kind ? { ...LOOKS.ma, ...kind } : LOOKS[o.look] || LOOKS.nam, s = o.size * L.size, m = o.moving || 0, T = o.T, id = o.id || 0, k = o.k || 0, is = p => o.pose === p ? k : 0;
     const phase = (o.walked || 0) / s / (2 * STRIDE), sit = is("ngoi") * (1 - m), joy = is("nhay") * Math.abs(Math.sin(T * 6.5)) * 46, hop = (o.hop || 0) + joy + (L.ghost ? 34 + Math.sin(T * 1.8 + id) * 9 : 0), skin = L.skin || SKIN, down = is("nga");
     const bob = Math.abs(Math.sin(phase * TAU)) * 6 * m + Math.sin(T * 2.4 + id) * 1.4 * (1 - m);
     c.save(); c.translate(o.x, o.y);
     c.globalAlpha = .28; c.fillStyle = "#000"; c.beginPath(); c.ellipse(0, 4, 74 * s, 11 * s, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
-    c.scale(s * o.face, s); if (down) { c.translate(120 * down, -62 * down); c.rotate(-1.5 * down); }
-    if (sit) { c.globalAlpha = sit; box(-40, -58, 72, 14, "#6B4A30", 5, 1); line([[-32, -44], [-34, 0]], 7); line([[24, -44], [26, 0]], 7); c.globalAlpha = 1; }
+    c.scale(s * o.face, s); if (down && L.bare) c.translate(0, 120 * down); else if (down) { c.translate(120 * down, -62 * down); c.rotate(-1.5 * down); }
+    if (sit && !L.bare) { c.globalAlpha = sit; box(-40, -58, 72, 14, "#6B4A30", 5, 1); line([[-32, -44], [-34, 0]], 7); line([[24, -44], [26, 0]], 7); c.globalAlpha = 1; }
     const hip = mix(-mix(115, 107, m) - bob - hop, -72 - bob * .5, sit), up = hip - 78;
     const leg = i => {                                               // chân trụ đứng yên trên đất, chân kia nhấc lên bước tới
       const p = ((phase + i * .5) % 1 + 1) % 1, on = p < .5, x = on ? STRIDE * (.5 - p * 2) : STRIDE * ((p - .5) * 2 - .5);
       const foot = [mix(mix(i ? -17 : 17, x, m), i ? 40 : 58, sit), -(on ? 0 : Math.sin((p - .5) * TAU) * 30) * m - hop], a = [i ? -13 : 13, hip + 6], j = joint(a, foot, 56, -1);
       line([a, j, j, foot], 9, INK, 1); line([foot, [foot[0] + 20, foot[1] - 1]], 11, INK, .8);
     };
-    const swing = Math.sin(phase * TAU) * m, shake = Math.sin(T * 7 + id);
+    const swing = Math.sin(phase * TAU) * m, shake = Math.sin(T * 7 + id), reach = L.reach || 1;
     const arm = i => {
-      const at = [i ? -26 : 26, up + 12], rest = [(i ? -1 : 1) * swing * 44 + (i ? -30 : 30) * (1 - m) + 6 * m, up + 102 - Math.abs(swing) * 16];
+      if (L.bare) { if (o.icon && !i) { c.save(); c.translate(104, hip - 96 + Math.sin(T * 2.6) * 5); c.scale(o.face, 1); picture(o.icon, 0, 0, 66); c.restore(); } return; }
+      const at = [i ? -26 : 26, up + 12], rest = [(i ? -1 : 1) * swing * 44 + (i ? -30 : 30) * (1 - m) + 6 * m, up + 102 * reach - Math.abs(swing) * 16];
       let to = null, bend = 1;
       if (!i && is("chi") && o.aim) { const dx = (o.aim[0] - o.x) / s * o.face - at[0], dy = (o.aim[1] - o.y) / s - at[1], d = Math.hypot(dx, dy) || 1; to = [at[0] + dx / d * 91, at[1] + dy / d * 91 + Math.sin(T * 6) * 3]; }
       if (!i && is("vay")) to = [64 + shake * 10, up - 62];
@@ -104,29 +144,29 @@
       if (is("nhay")) { to = [i ? -62 : 62, up - 66 + shake * 6]; bend = i ? -1 : 1; }
       if (sit && !to) to = [i ? 14 : 44, up + 66];
       if (o.icon && !i && !to) to = [56, up + 56];
-      const x = to ? (sit || o.icon) && !k ? 1 : k || 1 : 0, hand = to ? [mix(rest[0], to[0], x), mix(rest[1], to[1], x)] : rest, j = joint(at, hand, 47, x > .5 ? bend : 1);
+      const x = to ? (sit || o.icon) && !k ? 1 : k || 1 : 0, hand = to ? [mix(rest[0], to[0], x), mix(rest[1], to[1], x)] : rest, j = joint(at, hand, 47 * reach, x > .5 ? bend : 1);
       line([at, j, j, hand], 9, INK, 1);
       if (o.icon && !i && !is("om_dau") && !is("nghi")) { c.save(); c.translate(hand[0] + 6, hand[1] - 14); c.scale(o.face, 1); picture(o.icon, 0, 0, 66); c.restore(); }
       oval(hand[0], hand[1], 8, 8, .5); paint(skin, 4);
     };
     if (!L.ghost) leg(1); if (!o.back) arm(1); if (!L.ghost) leg(0);
     c.save(); c.translate(0, hip); c.rotate(m * .05 + (L.old ? .05 : 0));
-    if (L.ghost) { const f = i => Math.sin(T * 2.2 + i * 1.4) * 9; curve([[-34, -88], [0, -98], [34, -88], [44, -20], [60, 70], [50 + f(1), 112], [22 + f(2), 88], [f(3), 116], [-24 + f(4), 90], [-54 + f(5), 110], [-58, 66], [-44, -20]], true, 1.2); paint(o.shirt, 6); }
+    if (L.ghost) { const worn = L.dress ? { ...o, shirt: dye(o.shirt, L.dress, L.deep || .6) } : o; L.body ? L.body(worn, T, -hip) : gown(worn, T); }
     else curve([[-34, 8], [-42, -30], [-32, -88], [0, -98], [32, -88], [42, -30], [34, 8], [0, 14]], true, 1.2); if (!L.ghost) paint(o.shirt, 7);
     c.restore();
     if (o.back) arm(1);
     // Đầu to, hơi trễ nhịp so với thân.
     const sad = o.mood === "buon" ? 1 : 0;
-    c.save(); c.translate(4 * m + (L.old ? 6 : 0), hip - 150 + Math.sin(phase * TAU * 2 - .8) * 3 * m + sad * 5); c.rotate(Math.sin(T * 1.7 + id) * .02 + is("nghi") * .08 + sad * .07);
-    if (L.long || L.tails) { curve([[-60, -20], [-66, 40], [-56, L.tails ? 30 : 74], [0, 60], [56, L.tails ? 30 : 74], [66, 40], [60, -20], [0, -50]], true); paint(L.hair, 6); }
+    c.save(); c.translate(4 * m + (L.old ? 6 : 0), hip - 150 + Math.sin(phase * TAU * 2 - .8) * 3 * m + sad * 5); c.rotate(Math.sin(T * 1.7 + id) * .02 + is("nghi") * .08 + sad * .07); if (L.thin) c.scale(.8, 1.12);
+    if (!L.bare && !L.thin && (L.long || L.tails)) { curve([[-60, -20], [-66, 40], [-56, L.tails ? 30 : 74], [0, 60], [56, L.tails ? 30 : 74], [66, 40], [60, -20], [0, -50]], true); paint(L.hair, 6); }
     if (L.tails) for (const e of [-1, 1]) { oval(e * 74, 14, 15, 27, 1); paint(L.hair, 5); }
     if (L.bun) { oval(-10, -72, 24, 20, 1); paint(L.hair, 6); }
-    oval(0, 0, 60, 56, 1.2); paint(o.back ? L.hair : skin, 7);
+    if (!L.flame) { oval(0, 0, 60, 56, 1.2); paint(o.back ? L.hair : skin, 7); }
     if (!o.back) {
       if (L.bald) { for (const e of [-1, 1]) { oval(e * 57, -6, 11, 22, 1); paint(L.hair, 4); } }
-      else { curve([[-62, 4], [-64, -34], [-36, -66], [6, -70], [44, -60], [64, -28], [61, 0], [44, -20], [22, -26], [4, -18], [-16, -27], [-40, -18]], true, 1.4); paint(L.hair, 5); }
+      else if (!L.flame && !L.thin) { curve([[-62, 4], [-64, -34], [-36, -66], [6, -70], [44, -60], [64, -28], [61, 0], [44, -20], [22, -26], [4, -18], [-16, -27], [-40, -18]], true, 1.4); paint(L.hair, 5); }
       face(o, L, T, id);
-      if (L.ghost) { curve([[-60, -10], [-58, 62], [-34, 92], [-16, 40], [-10, -18], [-24, -46]], true, 1.4); paint(L.hair, 5); }
+      if (kind) L.crown?.(T); else if (L.ghost) { curve([[-60, -10], [-58, 62], [-34, 92], [-16, 40], [-10, -18], [-24, -46]], true, 1.4); paint(L.hair, 5); }
     }
     c.restore();
     if (!o.back) arm(0);                                             // tay trước vẽ sau cùng để thấy khi ôm đầu, chống cằm
@@ -139,7 +179,7 @@
     for (const e of [-1, 1]) {
       const x = 12 + e * 19;
       if (blink) line([[x - 11, 8], [x, 11], [x + 11, 8]], 5, INK, .6);
-      else { oval(x, 6, 13 * wide, 15 * wide, .6); paint("#FFF", 4); c.beginPath(); c.arc(x + 3 + (o.gaze || 0) * 4, 7 + (o.mood === "buon" ? 5 : o.gaze ? -3 : 0), 6, 0, TAU); c.fillStyle = INK; c.fill(); }
+      else { oval(x, 6, 13 * wide, 15 * wide, .6); paint(L.sclera || "#FFF", 4); c.beginPath(); c.arc(x + 3 + (o.gaze || 0) * 4, 7 + (o.mood === "buon" ? 5 : o.gaze ? -3 : 0), 6, 0, TAU); c.fillStyle = L.pupil || INK; c.fill(); }
       line([[x - e * 11, -14 + f[2] + f[0]], [x + e * 11, -14 + f[2] + f[1]]], 5, L.old ? L.hair : INK, .6);
       if (L.old) { oval(x, 6, 18, 19, .5); paint(null, 3); }
     }
@@ -148,6 +188,7 @@
     if (talk > .08) { oval(13, y, 11, 3 + talk * 11, .5); paint("#5B1E1A", 4); }
     else if (o.mood === "bat_ngo") { oval(14, y + 1, 7, 10, .5); paint("#5B1E1A", 4); }
     else line([[1, y], [13, y + f[3]], [25, y]], 5, INK, .6);
+    if (L.fangs) for (const e of [-1, 1]) shape([[13 + e * 6, y - 1], [13 + e * 13, y - 1], [13 + e * 10, y + 13]], "#FFF8E6", 2.5, .4);
     if (o.mood === "buon") { const d = T * .8 % 1; c.globalAlpha = 1 - d; oval(-10, 22 + d * 26, 4, 6, .3); paint("#8CC3E0", 2); c.globalAlpha = 1; }
   }
 
@@ -178,6 +219,17 @@
     c.stroke(); c.restore();
   }
   function tree(x, y, z, leaf = "#5C7348") { shape([[x - 11 * z, y], [x - 7 * z, y - 130 * z], [x + 7 * z, y - 130 * z], [x + 11 * z, y]], "#5A4230", 5); curve([[x - 82 * z, y - 140 * z], [x - 72 * z, y - 215 * z], [x, y - 262 * z], [x + 74 * z, y - 212 * z], [x + 84 * z, y - 138 * z], [x, y - 108 * z]], true, 3); paint(leaf); }
+  function roof(x0, x1, top, eave, inset, up, fill, rib) {              // mái ngói, bốn góc đao cong lên
+    const j = (x, y) => [x + jit(2), y + jit(2)], n = Math.round((x1 - x0) / 74);
+    c.beginPath(); c.moveTo(...j(x0 + inset, top)); c.quadraticCurveTo(...j(x0 + inset * .8, eave - up * .5), ...j(x0, eave - up)); c.quadraticCurveTo(...j(x0 + inset * .3, eave + 6), ...j(x0 + inset, eave)); c.lineTo(...j(x1 - inset, eave)); c.quadraticCurveTo(...j(x1 - inset * .3, eave + 6), ...j(x1, eave - up)); c.quadraticCurveTo(...j(x1 - inset * .8, eave - up * .5), ...j(x1 - inset, top)); c.closePath(); paint(fill, 7);
+    for (let i = 1; i < n; i++) { const u = i / n; line([[mix(x0 + inset, x1 - inset, u), top + 6], [mix(x0 + inset * .72, x1 - inset * .72, u), eave - 8]], 4, rib); }
+  }
+  function leaves(x, y, n, rx, ry, key, fill, width = 2.5) {                          // một chùm lá nhọn, vẽ chung một nét cho nhanh
+    c.beginPath();
+    for (let i = 0; i < n; i++) { const h = k => hash(key * 31 + i * 7 + k), px = x + (h(1) - .5) * 2 * rx, py = y + (h(2) - .5) * 2 * ry, a = Math.PI * (.12 + .76 * h(3)) + Math.sin(now * 1.1 + key + i) * .05, l = 42 + h(4) * 34, dx = Math.cos(a) * l, dy = Math.sin(a) * l; c.moveTo(px, py); c.quadraticCurveTo(px + dx * .5 - dy * .17, py + dy * .5 + dx * .17, px + dx, py + dy); c.quadraticCurveTo(px + dx * .5 + dy * .17, py + dy * .5 - dx * .17, px, py); }
+    paint(fill, width);
+  }
+  function mist(y, a, speed) { for (let i = 0; i < 4; i++) { const x = ((hash(i * 9) * 1.6 + now * .012 * speed + 9) % 1.6 - .3) * V.W; c.save(); c.translate(x, y + hash(i) * 30); c.scale(1, .13); glow(0, 0, 420, "#DCE4E6", a); c.restore(); } }
   function lampHang(x, y, on) { line([[x, -10], [x, y]], 5); shape([[x - 20, y], [x + 20, y], [x + 46, y + 40], [x - 46, y + 40]], "#7A4B32", 5); if (on) lights.push([x, y + 60, 260, "#FFDf9A", .4]); }
   function table(x, w, h, color = "#7A5638") { box(x + 14, V.floor - h, 16, h + 26, color, 5); box(x + w - 30, V.floor - h, 16, h + 26, color, 5); box(x, V.floor - h - 18, w, 24, color); }
   function repeat(cam, step, draw) { for (let i = Math.floor(cam / step) - 1; i <= (cam + V.W) / step + 1; i++) { seed = 1000 + i * 137 + step; draw(i * step - cam, i); } }
@@ -275,6 +327,127 @@
       c.fillStyle = dark ? "#2C2A29" : "#8C8468"; c.fillRect(-60, F + 14, W + 120, V.H); shape([[x + w * .35, F + 14], [x + w * .5, F + 14], [W * .72, V.H + 40], [W * .2, V.H + 40]], dark ? "#403B37" : "#A99C7E", 5);
       for (let i = 0; i * 56 < W + 60; i++) { const px = i * 56 - 10; if (px > x + w * .24 && px < x + w * .62) continue; line([[px, F + 26], [px, F - 74]], 6, dark ? "#15141A" : "#3E3834"); } for (const [a, b] of [[-20, x + w * .24], [x + w * .62, W + 20]]) line([[a, F - 52], [(a + b) / 2, F - 50], [b, F - 52]], 6, dark ? "#15141A" : "#3E3834");
     },
+    dinh_lang({ light }) {
+      const F = V.floor, W = V.W, g = (a, b) => light === "dem" ? b : a, wide = W > 1200, w = wide ? 1180 : 900, x = W / 2 - w / 2, eave = F - 184, top = eave - 200, wood = g("#7A3B28", "#33201F"); sky(light);
+      for (let i = 0; i * 150 < W + 200; i++) { oval(i * 150 - 30, F - 110 - hash(i * 3) * 50, 125, 130 + hash(i) * 60, 3); paint(g("#6F8556", "#232F2A"), 5); }
+      c.fillStyle = g("#B98F6E", "#3B3130"); c.fillRect(-60, F - 10, W + 120, V.H); line([[-40, F - 10], [W / 2, F - 8], [W + 40, F - 10]], 6);
+      for (const y of [F + 48, F + 104, F + 178, F + 280, F + 420, F + 610]) if (y < V.H) line([[-40, y], [W / 2, y], [W + 40, y]], 3, g("#99714F", "#2A2222"));   // gạch sân đình
+      for (let i = -9; i < 10; i++) line([[W / 2 + i * 118, F + 30], [W / 2 + i * 270, V.H + 30]], 3, g("#99714F", "#2A2222"));
+      box(x + w * .1, eave - 10, w * .8, F - eave, g("#A65A3C", "#40292A"));
+      const bay = w * .8 / 5; for (let i = 0; i < 5; i++) {              // năm gian, gian giữa mở cửa
+        const a = x + w * .1 + i * bay; if (i === 2) { box(a + 24, eave + 20, bay - 48, F - eave - 30, g("#3A211A", "#7A4A25"), 5); if (light !== "ngay") lights.push([a + bay / 2, F - 80, 210, "#FFC66B", .5]); }
+        else for (let k = 0; k < 4; k++) box(a + 26 + k * (bay - 50) / 4, eave + 22, (bay - 50) / 4, F - eave - 34, wood, 4, 1.2);
+      }
+      for (let i = 0; i < 6; i++) { const a = x + w * .1 + i * bay; box(a - 13, eave - 6, 26, F - eave, g("#8C4630", "#2B1C1C"), 5); box(a - 21, F - 22, 42, 20, g("#CFC3A6", "#5B5553"), 4); }
+      box(x + w * .05, F - 6, w * .9, 24, g("#CFC3A6", "#5B5553"), 5); box(W / 2 - 130, F + 16, 260, 22, g("#D9CEB2", "#68615E"), 5);
+      roof(x - 34, x + w + 34, top, eave, w * .2, 78, g("#8B4A34", "#2C2428"), g("#6E3627", "#1E191D"));
+      const gold = g("#E0B45C", "#8C7347"), l = x + w * .2 - 34, r = x + w * .8 + 34; box(l, top - 22, r - l, 26, g("#B9805A", "#443A3D"), 5);
+      oval(W / 2, top - 58, 30, 30, 1); paint(gold, 5); for (const e of [-1, 1]) { line([[W / 2 + e * 60, top - 30], [W / 2 + e * 105, top - 74], [W / 2 + e * 150, top - 34], [W / 2 + e * 205, top - 62], [W / 2 + e * 250, top - 24]], 17); line([[W / 2 + e * 60, top - 30], [W / 2 + e * 105, top - 74], [W / 2 + e * 150, top - 34], [W / 2 + e * 205, top - 62], [W / 2 + e * 250, top - 24]], 8, gold); }
+      for (const e of [-1, 1]) {                                       // trụ biểu và đèn lồng
+        const p = W / 2 + e * (wide ? 770 : 468); box(p - 34, F + 14, 68, 26, g("#CFC3A6", "#5B5553"), 5); box(p - 24, F - 270, 48, 286, g("#E3D8BC", "#736B68")); box(p - 34, F - 286, 68, 20, g("#CFC3A6", "#5B5553"), 5); curve([[p - 26, F - 288], [p - 30, F - 326], [p, F - 366], [p + 30, F - 326], [p + 26, F - 288]], true); paint(g("#D9CEB2", "#68615E"), 5);
+        const q = W / 2 + e * bay; line([[q, eave - 4], [q, eave + 20]], 4); oval(q, eave + 48, 25, 29, 1); paint(g("#C2452F", "#C8472F"), 5); if (light !== "ngay") lights.push([q, eave + 48, 150, "#FF9A5A", .55]);
+      }
+    },
+    gieng({ light }) {
+      const F = V.floor, W = V.W, g = (a, b) => light === "dem" ? b : a, wide = W > 1200, z = wide ? 1 : .92, tx = W * (wide ? .76 : .78); sky(light);
+      for (let i = 0; i * 130 < W + 200; i++) { oval(i * 130 - 40, F - 60 - hash(i * 5) * 40, 110, 80 + hash(i) * 50, 3); paint(g("#8CA06A", "#2B3630"), 4); }
+      c.fillStyle = g("#A9935F", "#3B362B"); c.fillRect(-60, F - 14, W + 120, V.H); line([[-40, F - 14], [W * .5, F - 10], [W + 40, F - 14]], 6);
+      const leaf = g("#55703F", "#22302A"), low = g("#466036", "#1A2622"), bark = g("#7D644A", "#3A302D"), at = (dx, dy) => [tx + dx * z, F + dy * z];
+      for (const [dx, dy, rx, ry] of [[-330, -430, 190, 120], [250, -440, 230, 130], [-40, -520, 330, 150]]) { oval(...at(dx, dy), rx * z, ry * z, 4); paint(low); }
+      curve([at(-190, 40), at(-104, -30), at(-86, -190), at(-170, -360), at(-96, -400), at(-26, -290), at(24, -400), at(100, -390), at(84, -200), at(112, -40), at(210, 44), at(84, 16), at(20, 44), at(-70, 16)], true, 3); paint(bark, 7);
+      for (const [a, b] of [[-54, -20], [-20, 6], [22, 30], [56, 62]]) line([at(a - 10, 14), at(a, -120), at(b, -300)], 4, g("#57432F", "#241D1C"));
+      for (let i = 0; i < 11; i++) { const dx = -430 + i * 78, l = 120 + hash(i * 7) * 190; if (Math.abs(dx) > 90) line([at(dx, -400), at(dx + Math.sin(now * .9 + i) * 5, -400 + l * .6), at(dx + Math.sin(now * .9 + i) * 11, -400 + l)], 5, bark); }   // rễ phụ
+      for (const [dx, dy, rx, ry] of [[-400, -400, 130, 76], [-210, -430, 170, 96], [30, -440, 190, 92], [240, -400, 170, 88], [-110, -540, 210, 96], [150, -550, 200, 96]]) { oval(...at(dx, dy), rx * z, ry * z, 4); paint(leaf, 5); }
+      for (let i = 0; i < 16; i++) { const [px, py] = at(-440 + hash(i * 3) * 780, -590 + hash(i * 9) * 230); line([[px - 26, py], [px, py - 12], [px + 26, py]], 4, low); }
+      const wx = W * (wide ? .405 : .43), r = 122, rim = F - 62, stone = g("#B7AE9A", "#625E5E"), post = g("#6B4A33", "#2F2422"), swing = Math.sin(now * 1.1) * 4;
+      for (const e of [-1, 1]) box(wx + e * 104 - 9, F - 262, 18, 230, post, 5);
+      c.beginPath(); c.moveTo(wx - r, rim); c.quadraticCurveTo(wx - r - 6, F, wx - r + 4, F + 44); c.quadraticCurveTo(wx, F + 84, wx + r - 4, F + 44); c.quadraticCurveTo(wx + r + 6, F, wx + r, rim); c.closePath(); paint(stone, 7);
+      for (const [k, y] of [[0, F - 12], [1, F + 26]]) { line([[wx - r + 2, y - 6], [wx, y + 24], [wx + r - 2, y - 6]], 4, g("#8C8370", "#454143")); for (let i = -2; i < 3; i++) line([[wx + (i + k * .5) * 50, y + 14 - Math.abs(i) * 5], [wx + (i + k * .5) * 50, y - 16 - Math.abs(i) * 5]], 4, g("#8C8370", "#454143")); }
+      oval(wx, rim, r + 6, 32, 1.4); paint(g("#CFC6B0", "#7A7573"), 6); oval(wx, rim + 2, r - 20, 20, 1); paint("#14171C", 5); if (light === "dem") { oval(wx + 24, rim + 7, 26, 6, .8); paint("#8FA0B0", 0); }
+      for (const [dx, y] of [[-r + 6, F + 40], [r - 30, F + 44], [-20, F + 66]]) { oval(wx + dx, y, 34, 9, 1); paint(g("#7C9A4E", "#38482F"), 0); }                  // rêu
+      box(wx - 128, F - 276, 256, 18, post, 5); oval(wx, F - 250, 17, 17, .8); paint(g("#8A6242", "#40302B"), 5); line([[wx, F - 246], [wx + swing, F - 150]], 4, g("#D8C9A2", "#8A7F6B")); shape([[wx + swing - 26, F - 152], [wx + swing + 26, F - 152], [wx + swing + 19, F - 104], [wx + swing - 19, F - 104]], g("#9A6B42", "#4A3730"), 5);
+      for (let i = 0; i < 13; i++) { const px = hash(i * 13) * W, py = F + 40 + hash(i * 17) * (V.H - F - 60); oval(px, py, 13, 5, .8); paint(i % 2 ? g("#C98F3C", "#4E4028") : g("#7C8F45", "#2F3A29"), 0); }
+    },
+    nghia_dia({ cam, light }) {
+      const F = V.floor, W = V.W, g = (a, b) => light === "dem" ? b : a, stone = g("#C6C0AE", "#6C6B72"), edge = g("#A19A86", "#4D4C54"); sky(light);
+      repeat(cam * .12, 700, (x, i) => { curve([[x - 420, F - 60], [x - 140, F - 190 - hash(i) * 70], [x + 160, F - 230 - hash(i * 3) * 70], [x + 460, F - 60]], true, 3); paint(g("#8FA08A", "#272F36"), 4); });
+      c.fillStyle = g("#B9AE55", "#39422F"); c.fillRect(-60, F - 100, W + 120, V.H); line([[-40, F - 100], [W / 2, F - 102], [W + 40, F - 100]], 4);
+      repeat(cam * .3, 120, (x, i) => { for (const [y, tone] of [[F - 84, g("#93A047", "#46573A")], [F - 58, g("#7F9440", "#53663F")]]) { c.beginPath(); for (let k = 0; k < 6; k++) { const a = x + k * 20 + hash(i * 6 + k) * 8, s = Math.sin(now * 1.2 + (x + cam) / 160 + k * .2) * 4; c.moveTo(a, y + 14); c.quadraticCurveTo(a + 2, y - 10, a + 8 + s, y - 20); c.moveTo(a, y + 14); c.quadraticCurveTo(a - 2, y - 6, a - 7 + s, y - 14); } paint(null, 4, tone); } });   // lúa
+      repeat(cam * .4, 1500, x => { x += W * .775; for (const l of [[[0, -40], [-8, -190], [10, -330]], [[0, -190], [-60, -250], [-120, -330]], [[4, -230], [60, -290], [96, -380]], [[-60, -250], [-120, -260], [-160, -300]], [[60, -290], [110, -300], [150, -340]], [[10, -330], [0, -380], [-20, -430]]]) line(l.map(([a, b]) => [x + a, F + b]), l[0][1] === -40 ? 19 : 8, g("#5E4C3C", "#17161C")); });
+      const tomb = (x, y, z, kind) => {
+        const at = (a, b) => [x + a * z, y + b * z], lines = 5 * Math.max(z, .7);
+        const slab = (a, h, w, fill) => shape([at(a - w, 0), at(a - w, -h * .72), at(a - w * .62, -h * .95), at(a, -h), at(a + w * .62, -h * .95), at(a + w, -h * .72), at(a + w, 0)], fill, lines);
+        if (kind === 1) { curve([at(-130, 6), at(-106, -50), at(-30, -92), at(56, -84), at(118, -34), at(134, 8)], true, 2); paint(g("#8E8450", "#343B2C"), lines); for (let k = -3; k < 4; k++) line([at(k * 32, -58 + Math.abs(k) * 12), at(k * 32 + 7, -86 + Math.abs(k) * 12)], 4 * z, g("#6F8446", "#55643F")); slab(-128, 96, 27, stone); oval(...at(-128, -66), 11 * z, 14 * z, .8); paint(edge, 3); }
+        else { slab(-86, kind ? 156 : 138, 42, stone); if (kind) roof(x - 150 * z, x - 22 * z, y - 196 * z, y - 142 * z, 30 * z, 18 * z, g("#9A5A44", "#3B2E33"), edge); oval(...at(-86, -98), 17 * z, 21 * z, .8); paint(edge, 3); box(x - 60 * z, y - 50 * z, 204 * z, 50 * z, g("#D3CDBB", "#7A7980"), lines); box(x - 72 * z, y - 62 * z, 228 * z, 16 * z, stone, lines); }
+        const h = kind === 1 ? 62 : 84, top = kind === 1 ? 6 : -62, bx = kind === 1 ? 62 : 30; box(x + (bx - 16) * z, y + (top - 18) * z, 32 * z, 20 * z, g("#8A5A44", "#44333A"), 3, 1);   // bát hương
+        for (const d of [-7, 0, 7]) { line([at(bx + d, top - 18), at(bx + d * 1.5, top - h + 16)], 2.5, g("#A9503F", "#7A3F3A"), .5); c.beginPath(); c.arc(...at(bx + d * 1.5, top - h + 14), 3.4 * z, 0, TAU); c.fillStyle = "#FF7A3C"; c.fill(); }
+        if (light === "dem") lights.push([x + bx * z, y + (top - h + 14) * z, 60 * z, "#FF8A4A", .5]);
+      };
+      repeat(cam * .5, 330, (x, i) => tomb(x + 60, F - 44, .55, (i % 3 + 3) % 3));
+      c.fillStyle = g("#97924E", "#30372A"); c.fillRect(-60, F - 34, W + 120, V.H); line([[-40, F - 34], [W / 2, F - 30], [W + 40, F - 34]], 4, g("#7C7A3C", "#262C22"));
+      mist(F - 64, .2, .3);
+      repeat(cam * .85, 480, (x, i) => tomb(x + 210, F + 34, 1.08, (i * 2 % 3 + 3) % 3));
+      c.fillStyle = g("#A98F5F", "#3C342B"); c.fillRect(-60, F + 60, W + 120, V.H); line([[-40, F + 60], [W / 2, F + 64], [W + 40, F + 60]], 6);
+      repeat(cam, 200, (x, i) => { for (const d of [-14, -4, 6, 16]) line([[x + d, F + 66], [x + d * 2.1, F + 38 - hash(i + d) * 14]], 5, g("#6F8446", "#475637")); line([[x + 70, V.feet + 38 + hash(i) * 30], [x + 112, V.feet + 40 + hash(i) * 30]], 6, g("#87704A", "#2A2420")); });
+      mist(F + 30, .2, -.45);
+    },
+    ben_do({ cam, light }) {
+      const F = V.floor, W = V.W, g = (a, b) => light === "dem" ? b : a, far = F - 172, bank = F + 66, deep = g("#5F8C8A", "#1D2C38"), shine = g("#B9D3C4", "#54708A"); sky(light, far + 30);
+      repeat(cam * .15, 260, (x, i) => { oval(x, far - 16, 180, 46 + hash(i) * 56, 3); paint(g("#7C9270", "#222D30"), 4); if (i % 3 === 0) { line([[x + 90, far], [x + 98, far - 120], [x + 112, far - 190]], 9, g("#5E4C3C", "#171B20")); for (const e of [-70, -34, 34, 70]) line([[x + 112, far - 190], [x + 112 + e * .7, far - 214], [x + 112 + e * 1.3, far - 176]], 8, g("#4F6B40", "#1C2A27")); } });   // cau, dừa bờ bên kia
+      const w = c.createLinearGradient(0, far, 0, bank); w.addColorStop(0, light === "chieu" ? "#D09A6A" : g("#A9C4B8", "#33465A")); w.addColorStop(1, deep); c.fillStyle = w; c.fillRect(-60, far + 6, W + 120, V.H); line([[-40, far + 6], [W / 2, far + 4], [W + 40, far + 6]], 5);
+      if (!rain && light !== "ngay") for (let i = 0; i < 9; i++) { const y = far + 24 + i * 23, a = 20 + i * 7 + Math.sin(now * 2 + i * 1.7) * 14; line([[W * .84 - a, y], [W * .84 + a, y]], 6, light === "dem" ? "#D9CFA6" : "#FFD9A0"); }
+      repeat(cam * .5, 190, (x, i) => { for (let k = 0; k < 3; k++) { const y = far + 38 + k * 66 + hash(i * 5 + k) * 34, a = x + hash(i + k * 7) * 150 + Math.sin(now * .8 + i + k) * 14; line([[a, y], [a + 24 + k * 8, y - 5], [a + 52 + k * 16, y]], 4 + k * .6, shine); } });
+      if (rain) for (let i = 0; i < 18; i++) { const q = (now * .9 + hash(i * 3)) % 1; c.globalAlpha = .7 * (1 - q); c.beginPath(); c.ellipse(hash(i * 7 + Math.floor(now * .9 + hash(i * 3))) * W, far + 40 + hash(i * 11) * 170, 8 + q * 40, 2 + q * 10, 0, 0, TAU); paint(null, 3, shine); c.globalAlpha = 1; }
+      repeat(cam * .8, 1350, x => {
+        x += W > 1200 ? 760 : 470; const hull = g("#7A5638", "#392B28"), mat = g("#C7A266", "#5B4A36"), pier = x + 300;
+        for (const [a, h] of [[-26, 130], [40, 150], [112, 134], [176, 150]]) box(pier + a, F + 56 - h, 15, h + 20, g("#6B4A33", "#2B211F"), 5);        // cầu ván ra thuyền
+        shape([[pier - 44, F - 22], [pier + 210, F - 22], [pier + 252, bank + 26], [pier - 78, bank + 26]], g("#A67E55", "#4C3B32"), 6); for (const k of [.22, .46, .72]) line([[pier - 44 - 34 * k, F - 22 + (bank + 48 - F) * k], [pier + 210 + 42 * k, F - 22 + (bank + 48 - F) * k]], 4, g("#7A5638", "#2B211F"));
+        c.save(); c.translate(x, F + 6 + Math.sin(now * 1.3) * 5); c.rotate(Math.sin(now * 1.1) * .012);
+        curve([[-96, -18], [-92, -84], [-30, -122], [44, -122], [104, -84], [108, -18]], true, 2); paint(mat); for (const a of [-50, 6, 62]) line([[a - 8, -20], [a - 6, -78], [a, -114]], 4, g("#8F7040", "#3B3026")); curve([[60, -20], [58, -80], [84, -98], [106, -74], [108, -20]], true, 1.4); paint("#1D1614", 4);   // mui thuyền
+        c.beginPath(); c.moveTo(-270, -72); c.quadraticCurveTo(-170, 40, 0, 40); c.quadraticCurveTo(170, 40, 282, -78); c.quadraticCurveTo(160, -14, 0, -14); c.quadraticCurveTo(-150, -14, -270, -72); c.closePath(); paint(hull, 7); line([[-214, -22], [0, 14], [222, -28]], 4, g("#55391F", "#1E1616"));
+        line([[-226, 30], [-196, -110], [-168, -252]], 9, g("#C7A266", "#6B5A40")); line([[250, -60], [250, -142]], 6); box(236, -142, 28, 36, light === "ngay" ? "#D8CDB0" : "#FFD27A", 4, 1); c.restore(); if (light !== "ngay") lights.push([x + 250, F - 118, 190, "#FFC66B", .6]);
+      });
+      const soil = g("#A98A5C", "#3D332A"); c.beginPath(); c.moveTo(-60, V.H + 60); for (let px = -60; px <= W + 90; px += 60) c.lineTo(px, bank + Math.sin((px + cam) / 130) * 8 + Math.sin((px + cam) / 47) * 4); c.lineTo(W + 90, V.H + 60); c.closePath(); paint(soil, 7);
+      repeat(cam, 290, (x, i) => { for (const d of [-20, -8, 4, 16]) line([[x + d, bank + 14], [x + d * 1.9, bank - 34 - hash(i + d) * 22]], 5, g("#6F8446", "#3F5038")); oval(x + 150, V.feet + 46 + hash(i) * 26, 24, 8, 1.2); paint(g("#8C734C", "#2C2520"), 0); });
+    },
+    nha_co({ light }) {
+      const F = V.floor, W = V.W, wide = W > 1200, cx = W / 2, w = wide ? 620 : 560, gold = "#D9A94A", lac = "#7E2219", wood = "#5B3423", dark = "#3B2218", beamY = F - 586; wall("#7A5234", "#633F28", "#93503A", 92);
+      for (const y of [F + 50, F + 112, F + 196, F + 310, F + 460, F + 640]) if (y < V.H) line([[-40, y], [W / 2, y], [W + 40, y]], 3, "#6F3727"); for (let i = -8; i < 9; i++) line([[cx + i * 125, F + 8], [cx + i * 260, V.H + 30]], 3, "#6F3727");
+      c.fillStyle = "#2E1B13"; c.fillRect(-60, -60, W + 120, beamY + 60); for (let i = -7; i < 8; i++) line([[cx + i * 90, beamY], [cx + i * 190, beamY - 560]], 12, "#4A2C1D"); box(-40, beamY - 6, W + 80, 38, wood);   // mái và xà ngang
+      if (wide) for (const p of [W * .055, W * .855]) windowPane(p, F - 440, 174, 236, light); else for (const p of [-70, W - 112]) windowPane(p, F - 440, 182, 236, light);
+      for (const e of [-1, 1]) { const p = cx + e * (wide ? 490 : 398); box(p - 22, beamY + 30, 44, F - beamY - 34, wood, 6); box(p - 32, F - 12, 64, 26, "#A79C86", 5); }
+      if (wide) { for (const p of [66, W - 396]) { box(p, F - 232, 330, 16, dark, 5); for (let k = 0; k < 6; k++) box(p + 12 + k * 60, F - 218, 12, 116, dark, 3, 1); box(p, F - 104, 330, 24, wood); for (const q of [p + 10, p + 298]) box(q, F - 82, 22, 100, dark, 5); } }   // tràng kỷ
+      const motif = (x, y, r) => shape([[x, y - r], [x + r * .72, y], [x, y + r], [x - r * .72, y]], gold, 3, 1), plank = (x, y, a, b) => { box(x, y, a, b, lac, 6); box(x + 9, y + 9, a - 18, b - 18, null, 0); paint(null, 3.5, gold); };
+      plank(cx - 210, F - 536, 420, 78); for (const k of [-1.5, -.5, .5, 1.5]) motif(cx + k * 88, F - 497, 21);                                           // hoành phi
+      for (const e of [-1, 1]) { const p = cx + e * (w / 2 + 34) - 27; plank(p, F - 512, 54, 336); for (let k = 0; k < 5; k++) motif(p + 27, F - 466 + k * 61, 15); }   // câu đối
+      box(cx - w * .37, F - 318, w * .74, 26, wood); box(cx - w * .35, F - 292, w * .7, 100, lac); for (const k of [-1, 0, 1]) { oval(cx + k * w * .22, F - 242, 48, 24, 1); paint(null, 4, gold); }
+      for (const e of [-1, 1]) { box(cx + e * 122 - 42, F - 432, 84, 112, dark, 6); box(cx + e * 122 - 31, F - 421, 62, 90, "#CFC0A0", 3, 1); c.save(); c.beginPath(); c.rect(cx + e * 122 - 31, F - 421, 62, 90); c.clip(); oval(cx + e * 122, F - 334, 30, 28, .8); paint("#5C5148", 3); oval(cx + e * 122, F - 384, 16, 19, .6); paint("#E3D3B4", 3); curve([[cx + e * 122 - 16, F - 386], [cx + e * 122, F - 412], [cx + e * 122 + 16, F - 386], [cx + e * 122, F - 396]], true, .6); paint(e > 0 ? "#8F877B" : "#4A443E", 2); c.restore(); }   // di ảnh ông bà
+      for (const d of [-13, 0, 13]) { line([[cx + d * .5, F - 352], [cx + d, F - 402]], 3.5, "#A9402F", .6); c.beginPath(); c.arc(cx + d, F - 404, 3.6, 0, TAU); c.fillStyle = "#FF8A4A"; c.fill(); }
+      for (const d of [-13, 13]) { const p = i => cx + d + Math.sin(now * .9 + i * 1.1 + d) * (3 + i * 4); c.globalAlpha = .32; line([[cx + d, F - 410], [p(1), F - 436], [p(2), F - 462], [p(3), F - 494]], 5, "#EDE6D6", .6); c.globalAlpha = 1; }
+      curve([[cx - 40, F - 358], [cx - 34, F - 322], [cx + 34, F - 322], [cx + 40, F - 358]], true, .8); paint("#E9E6DA", 5); line([[cx - 30, F - 341], [cx, F - 337], [cx + 30, F - 341]], 4, "#3F6A94", .8);   // bát hương sứ
+      box(cx - w / 2, F - 194, w, 28, wood, 7); box(cx - w / 2 + 26, F - 166, w - 52, 60, lac); for (let k = 0; k < 6; k++) motif(cx + (k - 2.5) * (w - 90) / 6, F - 136, 17); for (const e of [-1, 1]) curve([[cx + e * (w / 2 - 14), F - 166], [cx + e * (w / 2 + 2), F - 90], [cx + e * (w / 2 - 34), F + 14], [cx + e * (w / 2 - 64), F + 14], [cx + e * (w / 2 - 34), F - 90], [cx + e * (w / 2 - 50), F - 166]], true, 1.4), paint(wood);
+      for (const e of [-1, 1]) { const p = cx + e * (w / 2 - 44), f = Math.sin(now * 9 + e) * 2; box(p - 9, F - 250, 18, 56, "#C2452F", 4, 1); curve([[p - 8, F - 254], [p - 5, F - 270], [p + f, F - 288], [p + 6, F - 268], [p + 7, F - 254]], true, .5); paint("#FFD35A", 3); lights.push([p, F - 268, light === "ngay" ? 90 : 230, "#FFC36B", light === "ngay" ? .35 : .55]); }
+      const fx = cx - w * .27; for (const [a, b, r, col] of [[-24, -224, 18, "#D98A2F"], [22, -224, 18, "#C8553D"], [0, -230, 20, "#8FA24A"], [-10, -252, 16, "#E0B23F"], [14, -252, 15, "#D98A2F"]]) { oval(fx + a, F + b, r, r, .8); paint(col, 4); } shape([[fx - 50, F - 212], [fx + 50, F - 212], [fx + 28, F - 194], [fx - 28, F - 194]], "#E9E6DA", 4, 1);   // mâm quả
+      const vx = cx + w * .27; for (const [a, b] of [[-26, -282], [2, -298], [28, -278]]) { line([[vx, F - 236], [vx + a * .7, F + b + 14]], 4, "#5E7B4C", .8); oval(vx + a, F + b, 14, 12, 1); paint("#E3A0A0", 4); } curve([[vx - 13, F - 242], [vx - 24, F - 214], [vx - 14, F - 194], [vx + 14, F - 194], [vx + 24, F - 214], [vx + 13, F - 242]], true, .8); paint("#5F8391", 4);
+    },
+    duong_tre({ cam, light }) {
+      const F = V.floor, W = V.W, g = (a, b) => light === "dem" ? b : a; sky(light);
+      const haze = c.createLinearGradient(0, F * .3, 0, F); haze.addColorStop(0, g("rgba(196,206,150,0)", "rgba(36,52,50,0)")); haze.addColorStop(1, g("rgba(196,206,150,.75)", "rgba(36,52,50,.8)")); c.fillStyle = haze; c.fillRect(-60, F * .3, W + 120, F * .7);
+      repeat(cam * .3, 92, (x, i) => { const h = hash(i * 3), a = (hash(i) - .5) * 70; curve([[x, F], [x + a * .3, F * .5], [x + a, -40]], false, 2); paint(null, 10 + h * 8, g(h > .5 ? "#93AA62" : "#A7B873", h > .5 ? "#2B4038" : "#23342F")); });
+      if (light === "dem" && !rain) for (const a of [.86, .62, .38]) beam([[W * a, -40], [W * a + 70, -40], [W * a - 200, F + 60], [W * a - 380, F + 60]], .05);
+      c.fillStyle = g("#C2A877", "#40382E"); c.fillRect(-60, F - 4, W + 120, V.H); line([[-40, F - 4], [W / 2, F - 8], [W + 40, F - 4]], 5);
+      repeat(cam * .72, 300, (x, i) => {                               // từng bụi tre, ngọn cong ra lối đi
+        for (let k = 0; k < 4; k++) { const q = hash(i * 9 + k), px = x + 60 + k * 42 + q * 14, lean = (k - 1.5) * 58 + (q - .5) * 60, h = F * (.92 + q * .25), wide = 17 + q * 8, fill = g(["#6E9145", "#83A24E", "#5C7F3E"][k % 3], ["#3C5A41", "#48694A", "#314B39"][k % 3]);
+          const at = u => [px + lean * u * u, F + 14 - h * u]; curve([at(0), at(.25), at(.5), at(.75), at(1)], false, 1.6); paint(null, wide + 9); paint(null, wide, fill);
+          c.beginPath(); for (let u = .06 + q * .05; u < 1; u += .098) { const [a, b] = at(u); c.moveTo(a - wide * .62, b); c.lineTo(a + wide * .62, b); } paint(null, 5, g("#3E5A2A", "#1B2A22")); }
+        curve([[x + 10, F + 30], [x + 40, F - 14], [x + 130, F - 34], [x + 220, F - 12], [x + 252, F + 30]], true, 3); paint(g("#8B7A4A", "#2E2F26"), 5); leaves(x + 130, F - 24, 9, 130, 34, i, g("#5F7F3C", "#2E4636"));
+        leaves(x + 130, F * .3, 12, 190, F * .22, i + 50, g("#7E9F4B", "#3A5A40"));
+      });
+      repeat(cam * .85, 210, (x, i) => { leaves(x, 0, 18, 170, F * .13, i + 90, g("#46642F", "#1B2D25"), 0); });
+      for (const [y, a] of [[V.feet + 22, 7], [V.feet - 74, 5]]) line([[-40, y], [W * .3, y + 6], [W * .7, y - 4], [W + 40, y + 4]], a, g("#A48A5C", "#2F2923"));   // vết bánh xe
+      repeat(cam, 230, (x, i) => leaves(x + 60, F + 90 + hash(i) * (V.H - F - 120), 5, 70, 26, i + 7, g(i % 2 ? "#D9BE6A" : "#8E9B4C", i % 2 ? "#5E5337" : "#33412F")));
+      if (light === "dem" && !rain) for (let i = 0; i < 9; i++) { const on = Math.max(0, Math.sin(now * 1.4 + i * 2.1)); if (on > .1) lights.push([hash(i * 3) * W + Math.sin(now * .5 + i) * 40, F - 60 - hash(i * 7) * 260 + Math.cos(now * .7 + i) * 24, 30, "#E9F07A", on]); }   // đom đóm
+    },
     trong() { wall("#D9CBA6", null, "#CDBD94"); },
   };
 
@@ -350,9 +523,9 @@
       const ground = V.feet + (p.size < V.size * .8 ? 16 : 0) + p.id * 3;
       return { y: live.do === "nam" && plan.bed ? mix(ground, plan.bed[1] + 52 * p.size, a.there) : ground, shock, draw() {
         seed = 20000 + p.id * 900; if (!seen) return;
-        const top = c; if (p.ghost) { glow(a.x, this.y - 230, 330, "#CFE3F2", .35 * seen); c = layer(top); }
+        const top = c; if (p.ghost) { const g = GHOSTS[p.who.ghost]; glow(a.x, this.y - (g?.high || 230), 330, g?.halo || "#CFE3F2", (g?.glare || .35) * seen); c = layer(top); }
         person({ x: a.x, y: this.y, size: V.size, face, walked: a.walked, moving, pose, k: a.on ? a.there : 0, aim: point, mood: shock > -.01 && shock < 9e9 && live.do === "giat_minh" ? "bat_ngo" : live.mood, talk: talking ? tm.mouth?.[Math.floor(t * 15)] || 0 : 0,
-          hop: shock > 0 ? Math.sin(clamp(shock / .4) * Math.PI) * 34 : 0, gaze: live.do === "chi" && shown ? 1 : 0, icon: live.icon, look: p.who.look, shirt: SHIRTS[p.who.shirt] || SHIRTS.xanh, id: p.id, T: t });
+          hop: shock > 0 ? Math.sin(clamp(shock / .4) * Math.PI) * 34 : 0, gaze: live.do === "chi" && shown ? 1 : 0, icon: live.icon, look: p.who.look, ghost: p.who.ghost, shirt: SHIRTS[p.who.shirt] || SHIRTS.xanh, id: p.id, T: t });
         if (p.ghost) { top.save(); top.setTransform(1, 0, 0, 1, 0, 0); top.globalAlpha = seen; top.drawImage(c.canvas, 0, 0); top.restore(); c = top; }
         if (shock > .05 && shock < 1.4) { const f = { lines: ["!"], size: 150, weight: 800 }; c.save(); c.translate(a.x + face * 110, this.y - p.size * 330 - 130); c.rotate(face * .12); const z = 1 + .5 * (1 - ease(shock, .05, .16)); c.scale(z, z); font(150, 800); c.textAlign = "center"; c.lineJoin = "round"; c.lineWidth = 14; c.strokeStyle = INK; c.strokeText("!", 0, 144); put(f, 0, 0, "#FFD35A"); c.restore(); }
       } };
@@ -360,16 +533,64 @@
   }
 
   /* ---------- giật mình ---------- */
+  // Khuôn mặt áp sát màn hình của từng loại ma. Tâm mặt ở gốc, mặt cao khoảng 200, mép khung hình ở w và h.
+  const palms = pale => {                                            // hai bàn tay áp lên màn hình
+    for (const e of [-1, 1]) {
+      for (let i = -2; i < 3; i++) { const f = [[e * 104 + i * 8, 126], [e * 104 + i * 13, 100], [e * 104 + i * 15, 76 + Math.abs(i) * 7]]; line(f, 12, INK, .6); line(f, 8, pale, .6); }
+      oval(e * 104, 134, 23, 21, .8); paint(pale, 3);
+    }
+  };
+  const SCARES = {
+    ma_da(u, dress, w, h) {
+      const { skin, hair } = GHOSTS.ma_da, big = ease(u, 0, .18); glow(0, 0, 200, "#7FD0BC", .55);
+      curve([[-94, -40], [-70, -110], [0, -126], [70, -110], [94, -40], [106, 90], [92, 230], [-92, 230], [-106, 90]], true); paint(hair, 3); curve([[-170, 420], [-150, 250], [-118, 150], [-40, 116], [40, 116], [118, 150], [150, 250], [170, 420]], true); paint(dress, 4); oval(0, 0, 80, 97, 1); paint(skin, 4);
+      for (const e of [-1, 1]) { oval(e * 32, -10, 27, 27, .8); paint("#4F7F78", 0); oval(e * 32, -9, 21, 21, .8); paint("#EAF4E6", 3); c.beginPath(); c.arc(e * 31, -7, 6, 0, TAU); c.fillStyle = "#0E1F1E"; c.fill(); line([[e * 58, -42], [e * 34, -52], [e * 12, -44]], 4, INK, .8); }
+      oval(0, 52, 20, 10 + 20 * big, .8); paint("#0A1C1D", 3); for (let i = 0; i < 4; i++) { const q = (u * .9 + i * .27) % 1; oval(-10 + i * 7 + Math.sin(q * 9 + i) * 5, 46 - q * 40, 3 + i, 3 + i, .4); paint(null, 2, "#CFF3EA"); }
+      for (const [x, l] of [[-82, 190], [-70, 150], [-60, 110], [-44, -44], [-8, -56], [16, -40], [50, -36], [64, 120], [76, 160], [86, 190]]) line([[x * .5, -112], [x, -50], [x + Math.sin(u * 5 + x) * 3, l]], 9, hair, 1);
+      for (const [x, y, l, k] of [[-68, -92, 190, 1], [-92, -50, 200, 2], [66, -96, 150, 3], [92, -60, 200, 4]]) { c.save(); c.translate(x, y); c.scale(1.5, 1.5); weed(0, 0, l / 1.5, u * 2, k, k % 2 ? "#3F6B3A" : "#5B8A45"); c.restore(); }
+      palms(skin); for (let i = 0; i < 18; i++) { const q = (hash(i * 3) + u * (.25 + hash(i) * .3)) % 1, x = (hash(i * 7) - .5) * 2 * w, y = (q - .5) * 2 * h, r = 2.5 + hash(i * 5) * 3.5; line([[x, y - r * 5], [x, y]], r * .6, "#9FD8CE", .4); oval(x, y, r, r * 1.5, .3); paint("#D2F6EE", 0); }   // nước chảy trên mặt kính
+    },
+    ma_troi(u, dress, w, h) {
+      const big = ease(u, 0, .2); glow(0, 0, 230, "#3FE0C4", .7);
+      for (let i = 0; i < 9; i++) { const a = i * TAU / 9 + .3, r = 70 + 90 * ease(u, 0, .5) + u * 22, x = Math.cos(a) * r * w / 125, y = Math.sin(a) * r * h / 150 + 20; glow(x, y - 10, 46, "#3FE0C4", .5); blaze(x, y, 32 + hash(i) * 14, 54 + hash(i * 3) * 20, u * 1.4 + i); }
+      blaze(0, 116, 196, 220, u * 1.4);
+      for (const e of [-1, 1]) { curve([[e * 14, 6], [e * 24, -18], [e * 58, -34], [e * 60, 0], [e * 38, 18]], true, 1); paint("#062329", 3, "#0D4A50"); c.beginPath(); c.arc(e * 36, -4, 5, 0, TAU); c.fillStyle = "#E4FFF4"; c.fill(); }
+      const m = 10 + 26 * big; curve([[-44, 42], [-22, 50], [0, 44], [22, 50], [44, 42], [36, 50 + m], [12, 46 + m], [0, 56 + m], [-14, 46 + m], [-36, 50 + m]], true, 1); paint("#062329", 3, "#0D4A50");
+    },
+    ma_xo(u, dress, w, h) {
+      const { skin, hair } = GHOSTS.ma_xo, big = ease(u, 0, .22), web = "#8F8878"; glow(0, 0, 170, "#A79C86", .45);
+      for (const e of [-1, 1]) { const x = -e * w * 1.02, y = -h * 1.02, at = (a, r) => [x + e * Math.cos(a) * r, y + Math.sin(a) * r]; for (const a of [.12, .5, .88, 1.3]) line([[x, y], at(a, 96)], 1.8, web, .3); for (const r of [34, 60, 86]) line([at(.12, r), at(.3, r * .9), at(.5, r), at(.7, r * .9), at(.88, r), at(1.1, r * .9), at(1.3, r)], 1.6, web, .3); }   // góc nhà giăng mạng nhện
+      curve([[-60, 420], [-52, 200], [-34, 116], [34, 116], [52, 200], [60, 420]], true); paint(dress, 4); curve([[0, -118], [-40, -100], [-54, -40], [-46, 30], [-26, 92], [0, 114], [26, 92], [46, 30], [54, -40], [40, -100]], true, 1); paint(skin, 4);
+      for (const e of [-1, 1]) {
+        oval(e * 24, -22, 18, 30, .8); paint("#7C7263", 0); oval(e * 24, -20, 14, 25, .8); paint("#0B090A", 2); c.beginPath(); c.arc(e * 22, -16, 4, 0, TAU); c.fillStyle = "#F4EACF"; c.fill(); line([[e * 40, 18], [e * 30, 40], [e * 26, 66]], 3, "#6F6557", .8); line([[e * 42, -60], [e * 24, -62], [e * 10, -54]], 3, INK, .8);
+        const p = mix(w + 60, 112, big), fore = [[e * (p + 130), 190], [e * (p + 60), 120], [e * p, 88]]; line(fore, 22, INK, 1); line(fore, 17, skin, 1);
+        for (let i = 0; i < 5; i++) { const y = 62 + i * 14, f = [[e * p, 74 + i * 7], [e * (p - 26), y - 12 + i * 2], [e * (p - 50 - (i === 2 ? 8 : 0)), y + 6 + i * 3]]; line(f, 11, INK, .8); line(f, 7, skin, .8); } oval(e * p, 88, 17, 22, 1); paint(skin, 4);   // bàn tay ngón dài thò vào từ hai bên
+      }
+      oval(0, 62, 11, 8 + 24 * big, .8); paint("#0B090A", 3); curve([[-56, -30], [-58, -84], [-34, -120], [0, -130], [34, -120], [58, -84], [56, -30], [42, -70], [26, -86], [10, -70], [-8, -88], [-24, -68], [-42, -80]], true, 1); paint(hair, 3); for (const [x, l] of [[-54, 96], [-47, 40], [-26, -42], [8, -46], [44, 30], [53, 80]]) line([[x * .9, -84], [x * 1.05, l * .4 - 20], [x * 1.12 + Math.sin(u * 4 + x) * 2, l]], 5, hair, .8);
+    },
+    ma_lai(u, dress) {
+      const { skin, hair } = GHOSTS.ma_lai, big = ease(u, 0, .18); glow(0, 0, 235, "#C8402F", .7);
+      const p = (a, r) => [Math.cos(a) * r, Math.sin(a) * r * 1.05]; c.beginPath();                    // tóc dài bay tứ phía, mỗi lọn cong và nhọn dần
+      for (let i = 0; i < 30; i++) { const a = -Math.PI * .5 + (i / 29 - .5) * TAU * .86, e = Math.sign(i - 14.5), l = 170 + hash(i * 3) * 80, b = e * (.22 + hash(i * 5) * .25) + Math.sin(u * 5 + i) * .05; c.moveTo(...p(a - .13, 80)); c.quadraticCurveTo(...p(a - .06 + b * .2, l * .72), ...p(a + b, l)); c.quadraticCurveTo(...p(a + .1 + b * .1, l * .6), ...p(a + .13, 80)); }
+      paint(hair, 2); oval(0, -10, 96, 108, 1); paint(hair, 0);
+      oval(0, 96, 62, 44, 1); paint(hair, 0); curve([[-60, 92], [0, 112], [62, 92], [70, 122], [0, 146], [-68, 122]], true); paint(dress, 4); oval(0, 0, 80, 96, 1); paint(skin, 4);
+      for (const e of [-1, 1]) { oval(e * 32, -14, 25, 22, .8); paint("#5A2B2B", 0); oval(e * 32, -13, 20, 16, .8); paint("#FFF0C4", 3); c.beginPath(); c.arc(e * 30, -12, 9.5, 0, TAU); c.fillStyle = "#C3261A"; c.fill(); c.beginPath(); c.arc(e * 30, -12, 4, 0, TAU); c.fillStyle = INK; c.fill(); line([[e * 60, -52], [e * 34, -42], [e * 10, -26]], 8, INK, .8); }
+      const m = 12 + 22 * big; curve([[-36, 36], [0, 30], [36, 36], [33, 40 + m], [0, 48 + m], [-33, 40 + m]], true, .8); paint("#260B0D", 4); for (const e of [-1, 1]) { shape([[e * 14, 34], [e * 27, 35], [e * 20, 34 + m * .8]], "#FFF8E6", 2.5, .5); shape([[e * 9, 45 + m], [e * 18, 44 + m], [e * 13, 45 + m * .6]], "#FFF8E6", 2, .5); }
+      curve([[-82, -30], [-62, -96], [0, -114], [62, -96], [82, -30], [52, -66], [22, -58], [0, -78], [-24, -58], [-54, -66]], true); paint(hair, 3);
+    },
+  };
   /* Phim tối dần lúc lặng, hồn ma lao tới, tối hẳn rồi cảnh cũ trở lại: chỉ hai lần sáng tối trong hơn hai giây. */
-  function jump(cast, [still, hit, back], t) {
+  function jump(cast, beats, [still, hit, back], t) {
     if (t < still || t > back + .4) return;
     const { W, H } = V, dark = a => { c.fillStyle = `rgba(4,4,7,${a})`; c.fillRect(0, 0, W, H); };
     if (t < hit || t >= back) return dark(t < hit ? .8 * ease(t, still, .5) : 1 - ease(t, back, .4));
     const u = t - hit, calm = Math.exp(-2.6 * u), z = Math.min(W * .4, H * .44) / 100 * (.6 + .4 * ease(u, 0, .13)) * (1 + .08 * u), pale = LOOKS.ma.skin, hair = "#121015";
+    const all = cast.filter(x => LOOKS[x.look].ghost), who = all.some(x => x.ghost) && all.find(x => beats.some(b => b.who === x.name)) || all[0] || {}, shirt = SHIRTS[who.shirt] || SHIRTS.trang, kind = GHOSTS[who.ghost];   // hồn ma có mặt trong cảnh được chọn trước
     dark(.92); seed = 60000; c.save(); c.translate(W / 2 + Math.sin(u * 61) * W * .02 * calm, H * .5 + Math.sin(u * 53 + 1) * W * .016 * calm); c.rotate(Math.sin(u * 43) * .04 * calm); c.scale(z, z);
+    if (kind) { SCARES[who.ghost](u, kind.dress ? dye(shirt, kind.dress, kind.deep || .6) : shirt, W / 2 / z, H / 2 / z); c.restore(); return dark(ease(t, back - .15, .15)); }
     glow(0, 0, 190, "#CFE3F2", .5);
     curve([[-94, -40], [-70, -110], [0, -126], [70, -110], [94, -40], [110, 90], [98, 220], [-98, 220], [-110, 90]], true); paint(hair, 3);
-    curve([[-170, 420], [-150, 250], [-118, 150], [-40, 116], [40, 116], [118, 150], [150, 250], [170, 420]], true); paint(SHIRTS[(cast.find(x => LOOKS[x.look].ghost) || {}).shirt] || SHIRTS.trang, 4);
+    curve([[-170, 420], [-150, 250], [-118, 150], [-40, 116], [40, 116], [118, 150], [150, 250], [170, 420]], true); paint(shirt, 4);
     oval(0, 0, 78, 99, 1); paint(pale, 4);
     for (const e of [-1, 1]) {
       oval(e * 31, -8, 25, 30, .8); paint("#8D8C96", 0); oval(e * 31, -6, 20, 25, .8); paint("#0B090C", 2); c.beginPath(); c.arc(e * 28, -4, 4, 0, TAU); c.fillStyle = "#F6F3E8"; c.fill();
@@ -377,10 +598,7 @@
     }
     oval(0, 56, 23, 12 + 22 * ease(u, 0, .18), .8); paint("#0B090C", 3);
     curve([[-80, -56], [-34, -108], [-6, -98], [-40, -50], [-56, 40], [-66, 150], [-96, 150], [-92, 20]], true); paint(hair, 2); curve([[80, -56], [40, -106], [10, -100], [48, -52], [62, 30], [74, 150], [98, 150], [92, 20]], true); paint(hair, 2);
-    for (const e of [-1, 1]) {                                       // hai bàn tay áp lên màn hình
-      for (let i = -2; i < 3; i++) { const f = [[e * 104 + i * 8, 126], [e * 104 + i * 13, 100], [e * 104 + i * 15, 76 + Math.abs(i) * 7]]; line(f, 12, INK, .6); line(f, 8, pale, .6); }
-      oval(e * 104, 134, 23, 21, .8); paint(pale, 3);
-    }
+    palms(pale);
     c.restore(); dark(ease(t, back - .15, .15));
   }
 
@@ -419,7 +637,7 @@
       if (s.place === "lop_hoc") for (let i = 0, n = W > 1200 ? 8 : 5; i < n; i++) { seed = 40000 + i * 500; person({ x: W * (i + .5) / n, y: H + (W > 1200 ? 165 : 30) + i % 2 * 22, size: W > 1200 ? 1.05 : 1.5, face: i % 3 ? 1 : -1, look: ["nam", "nu", "be_trai", "nu"][i % 4], shirt: CROWD[(i + 1) % 6], back: true, id: i + 1, T: t }); }
       c.restore();
       if (rain && OPEN.includes(s.place)) { drops(0, 0, W, H, 150); if (flash(t)) { c.fillStyle = `rgba(225,232,255,${flash(t)})`; c.fillRect(0, 0, W, H); } }
-      if (tm.scare) jump(project.cast, tm.scare, t);
+      if (tm.scare) jump(project.cast, s.beats, tm.scare, t);
       finish(light); caption(s.lines, tm, t);
     } };
   }

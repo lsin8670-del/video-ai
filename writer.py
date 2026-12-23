@@ -46,15 +46,18 @@ STYLES = ("so_do", "nguoi_que")
 # Kiểu người que. Tên và việc phải khớp với stage/story.js.
 PLACES = {
     "pho": "đường phố", "lang_que": "làng quê, đồng ruộng", "cho": "chợ", "nha": "phòng khách", "phong_ngu": "phòng ngủ", "lop_hoc": "lớp học hoặc phòng họp có bảng và người ngồi nghe",
-    "van_phong": "văn phòng", "phong_may": "phòng máy chủ, tự nháy đèn đỏ khi có người lo hoặc giật mình", "quan_ca_phe": "quán cà phê", "benh_vien": "phòng bệnh viện", "nha_may": "nhà máy", "biet_thu": "trước một ngôi nhà cũ, biệt thự bỏ hoang", "trong": "nền giấy trống, khi không nơi nào hợp",
+    "van_phong": "văn phòng", "phong_may": "phòng máy chủ, tự nháy đèn đỏ khi có người lo hoặc giật mình", "quan_ca_phe": "quán cà phê", "benh_vien": "phòng bệnh viện", "nha_may": "nhà máy", "biet_thu": "trước một ngôi nhà cũ, biệt thự bỏ hoang",
+    "dinh_lang": "sân đình làng, mái cong, cột gỗ", "gieng": "giếng cổ dưới gốc cây đa", "nghia_dia": "nghĩa địa giữa đồng lúa", "ben_do": "bến đò bên sông, có thuyền", "nha_co": "nhà gỗ cổ, gian giữa có bàn thờ gia tiên", "duong_tre": "đường tre, lối đi giữa hai hàng tre", "trong": "nền giấy trống, khi không nơi nào hợp",
 }
-OUTDOOR, BEDROOM = ("pho", "lang_que", "cho"), ("phong_ngu", "benh_vien")
+OUTDOOR, BEDROOM = ("pho", "lang_que", "cho", "nghia_dia", "ben_do", "duong_tre"), ("phong_ngu", "benh_vien")
 LIGHTS = {"ngay": "ban ngày", "chieu": "chiều tà", "dem": "ban đêm"}
 WEATHERS = {"tanh": "trời tạnh", "mua": "mưa", "giong": "mưa giông có sấm chớp"}
-LOOKS = {"nam": "nam", "nu": "nữ", "be_trai": "bé trai", "be_gai": "bé gái", "ong": "ông già", "ba": "bà già", "ma": "hồn ma tóc dài áo dài trắng, lơ lửng. vao là hiện ra dần, ra là tan biến"}
+LOOKS = {"nam": "nam", "nu": "nữ", "be_trai": "bé trai", "be_gai": "bé gái", "ong": "ông già", "ba": "bà già", "ma": "hồn ma, lơ lửng, hình dáng theo ghost. vao là hiện ra dần, ra là tan biến"}
+# Loại ma của nhân vật có look là ma. Không chọn thì là hồn ma tóc dài áo dài trắng.
+GHOSTS = {"ma_da": "người chết đuối, ướt sũng, quấn rong rêu, ở sông, ao, giếng", "ma_troi": "ngọn lửa xanh lơ lửng ngoài đồng, nghĩa địa", "ma_xo": "bóng người gầy cao đứng ở xó nhà", "ma_lai": "Ma Lai, ma cà rồng: đầu bay tóc dài, mắt đỏ, răng nanh"}
 SHIRTS = {"xanh": "xanh dương", "do": "đỏ", "la": "xanh lá", "vang": "vàng", "tim": "tím", "ngoc": "xanh ngọc", "trang": "trắng", "den": "đen"}
 ACTIONS = {
-    "vao": "đi từ ngoài khung hình vào chỗ pos", "ra": "đi ra khỏi khung hình", "dung": "đứng ở pos, đang ở chỗ khác thì đi tới", "di_bo": "đi bộ liên tục, cảnh trôi theo, chỉ dùng ở pho, lang_que, cho",
+    "vao": "đi từ ngoài khung hình vào chỗ pos", "ra": "đi ra khỏi khung hình", "dung": "đứng ở pos, đang ở chỗ khác thì đi tới", "di_bo": "đi bộ liên tục, cảnh trôi theo, chỉ dùng ở " + ", ".join(OUTDOOR),
     "chi": "chỉ vào khung chữ, không có khung thì chỉ người bên cạnh", "vay": "vẫy tay", "ngoi": "ngồi xuống ghế", "nghi": "chống cằm nghĩ", "om_dau": "ôm đầu", "nhay": "nhảy mừng", "giat_minh": "giật mình", "nga": "ngã xuống sàn, nằm bất động", "nam": "nằm trên giường, chỉ dùng ở phong_ngu, benh_vien",
 }
 TUNES = {"u_am": "u ám, bí ẩn, có điều không lành", "cang_thang": "căng thẳng, bị rình rập, đuổi bắt, cao trào", "buon": "buồn, mất mát, nhớ thương", "yen": "yên bình, đời thường, trước khi có chuyện hoặc sau khi đã qua", "khong": "không có nhạc"}
@@ -82,8 +85,8 @@ SCHEMA = {
 }
 STORY = {**SCHEMA, "required": [*SCHEMA["required"], "cast"], "properties": {
     **SCHEMA["properties"],
-    "cast": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["name", "look", "shirt"],
-                                         "properties": {"name": {"type": "string"}, "look": {"enum": list(LOOKS)}, "shirt": {"enum": list(SHIRTS)}}}},
+    "cast": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["name", "look", "ghost", "shirt"],
+                                         "properties": {"name": {"type": "string"}, "look": {"enum": list(LOOKS)}, "ghost": {"enum": [*GHOSTS, ""]}, "shirt": {"enum": list(SHIRTS)}}}},
     "scenes": {"type": "array", "items": {
         "type": "object", "additionalProperties": False, "required": ["place", "light", "weather", "heading", "items", "source", "lines", "beats"],
         "properties": {"place": {"enum": list(PLACES)}, "light": {"enum": list(LIGHTS)}, "weather": {"enum": list(WEATHERS)}, "heading": {"type": "string"}, "source": {"type": "string"},
@@ -145,6 +148,7 @@ Lời đọc (lines):
 
 cast: 1-4 nhân vật, name ngắn và không trùng nhau, shirt là màu áo ({", ".join(f"{k} ({v})" for k, v in SHIRTS.items())}), các nhân vật khác màu nhau trừ khi nội dung tả rõ. look là một trong:
 {named(LOOKS)}
+ghost: loại ma, chọn đúng loài ma trong truyện, chỉ dùng khi look là ma: {", ".join(f"{k} ({v})" for k, v in GHOSTS.items())}. Chuỗi rỗng là hồn ma tóc dài áo dài trắng, dùng cho các loài ma khác. Người thường luôn để chuỗi rỗng.
 
 Bối cảnh của cảnh (place):
 {named(PLACES)}
@@ -266,6 +270,8 @@ def clean_cast(cast):
             out[name] = {"name": name, "look": x.get("look") if x.get("look") in LOOKS else "nam",
                          "shirt": x.get("shirt") if x.get("shirt") in SHIRTS else list(SHIRTS)[len(out) % 6],
                          "voice": x.get("voice") if x.get("voice") in voice.VOICES else ""}  # rỗng: người dẫn truyện đọc thay
+            if out[name]["look"] == "ma" and x.get("ghost") in GHOSTS:
+                out[name]["ghost"] = x["ghost"]
     return list(out.values())[:8]
 
 

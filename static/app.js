@@ -2,10 +2,11 @@ const KINDS = { tieu_de: "Chữ lớn", so_lon: "Một con số", cot: "Biểu �
 const HOSTS = { nu: "Nữ", nam: "Nam", khong: "Không có" };
 const MOODS = { binh_thuong: "Bình thường", vui: "Vui, vẫy tay", chi: "Chỉ tay", lo: "Lo lắng", nghi: "Suy nghĩ", bat_ngo: "Bất ngờ", khong: "Ẩn ở khổ ngang" };
 const STYLES = { so_do: "Sơ đồ động", nguoi_que: "Kể chuyện người que" };
-const PLACES = { pho: "Đường phố", lang_que: "Làng quê", cho: "Chợ", nha: "Phòng khách", phong_ngu: "Phòng ngủ", lop_hoc: "Lớp học, phòng họp", van_phong: "Văn phòng", phong_may: "Phòng máy chủ", quan_ca_phe: "Quán cà phê", benh_vien: "Bệnh viện", nha_may: "Nhà máy", biet_thu: "Trước nhà cũ", trong: "Nền trống" };
+const PLACES = { pho: "Đường phố", lang_que: "Làng quê", cho: "Chợ", nha: "Phòng khách", phong_ngu: "Phòng ngủ", lop_hoc: "Lớp học, phòng họp", van_phong: "Văn phòng", phong_may: "Phòng máy chủ", quan_ca_phe: "Quán cà phê", benh_vien: "Bệnh viện", nha_may: "Nhà máy", biet_thu: "Trước nhà cũ", dinh_lang: "Đình làng", gieng: "Giếng cổ", nghia_dia: "Nghĩa địa", ben_do: "Bến đò", nha_co: "Nhà cổ", duong_tre: "Đường tre", trong: "Nền trống" };
 const LIGHTS = { ngay: "Ban ngày", chieu: "Chiều tà", dem: "Ban đêm" };
 const WEATHERS = { tanh: "Trời tạnh", mua: "Mưa", giong: "Mưa giông" };
 const LOOKS = { nam: "Nam", nu: "Nữ", be_trai: "Bé trai", be_gai: "Bé gái", ong: "Ông già", ba: "Bà già", ma: "Hồn ma" };
+const GHOSTS = { ma_da: "Ma Da, chết đuối", ma_troi: "Ma Trơi, lửa xanh", ma_xo: "Ma Xó, góc nhà", ma_lai: "Ma Lai, ma cà rồng" };
 const SHIRTS = { xanh: "Xanh dương", do: "Đỏ", la: "Xanh lá", vang: "Vàng", tim: "Tím", ngoc: "Xanh ngọc", trang: "Trắng", den: "Đen" };
 const ACTIONS = { vao: "Đi vào", ra: "Đi ra", dung: "Đứng", di_bo: "Đi bộ", chi: "Chỉ tay", vay: "Vẫy tay", ngoi: "Ngồi", nghi: "Suy nghĩ", om_dau: "Ôm đầu", nhay: "Nhảy mừng", giat_minh: "Giật mình", nga: "Ngã xuống", nam: "Nằm trên giường" };
 const FACES = { thuong: "Thường", vui: "Vui", lo: "Lo", buon: "Buồn", gian: "Giận", bat_ngo: "Bất ngờ" };
@@ -421,6 +422,7 @@ function castTab() {
       project.scenes.forEach(s => s.beats.forEach(b => { if (b.who === c.name) b.who = name; })); c.name = name; changed(true);
     } }), button("trash", "quiet", async () => { if (await confirmed(`Bỏ ${c.name}?`, "Mọi hành động của nhân vật này trong các cảnh cũng bị bỏ.", "Bỏ nhân vật")) { project.cast.splice(i, 1); project.scenes.forEach(s => s.beats = s.beats.filter(b => b.who !== c.name)); changed(true); } }, "", { title: "Bỏ nhân vật", "aria-label": "Bỏ " + c.name })),
       select(LOOKS, c.look, e => { c.look = e.target.value; changed(true); }, { "aria-label": "Dáng người của " + c.name }),
+      c.look === "ma" && select({ "": "Áo dài trắng", ...GHOSTS }, c.ghost || "", e => { c.ghost = e.target.value; changed(true); }, { "aria-label": "Loại ma của " + c.name }),
       segment("Màu áo của " + c.name, SHIRTS, c.shirt, v => { c.shirt = v; changed(true); }, "swatches", (v, k) => { const s = el("i"); s.style.background = HEX[k]; return s; })),
     voicePick(project.lang, c.voice, v => { c.voice = v; changed(); }, "Giọng của " + c.name, "Người dẫn truyện đọc"))),
     project.cast.length < 8 && button("plus", "", () => { let n = project.cast.length + 1; while (project.cast.some(x => x.name === "Nhân vật " + n)) n++; project.cast.push({ name: "Nhân vật " + n, look: "nam", shirt: Object.keys(SHIRTS)[n % 6], voice: "" }); changed(true); }, "Thêm nhân vật", { style: "min-height:120px" }))));
