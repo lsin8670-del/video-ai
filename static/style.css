@@ -212,3 +212,5 @@ dialog form, #youtube[open] { display: grid; gap: 16px; } #youtube { width: min(
 /* nhạc nền và giật mình */
 .tune { grid-column: 1 / -1; } .act.scare { background: #45231F; color: var(--red); } .act.scare:hover:enabled { background: #57302B; }
 .mood .row { flex-wrap: nowrap; } .mood .row > span { flex: none; } .mood .seek { flex: 1; min-width: 0; } .mood .percent { width: 44px; text-align: right; }
+/* soát trước khi đăng */
+.checkup { gap: 14px; } .tight { gap: 8px; } .founds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; align-items: start; } .founds:empty { display: none; } .found { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: 12px; background: var(--panel); border-left: 3px solid var(--edge); overflow-wrap: anywhere; } .found.l3 { border-color: var(--red); } .found.l3 > :first-child b { color: var(--red); } .found.l2 { border-color: var(--lamp); } .found.l2 > :first-child b { color: var(--lamp); } .better { padding: 8px 10px; border-radius: 8px; background: var(--raise); }

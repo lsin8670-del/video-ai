@@ -70,6 +70,16 @@ Khi đăng có thể chọn **Hẹn giờ công khai**, YouTube tự mở video 
 - Ảnh bìa: kênh phải xác minh số điện thoại ở https://youtube.com/verify.
 - Phụ đề và danh sách phát: cần quyền `youtube.force-ssl`. Kênh nối từ bản cũ phải nối lại một lần.
 
+## Soát trước khi đăng
+
+Làm xong video, tool tự soát và ghi kết quả trong "Video và đăng": **Đạt** hoặc danh sách chỗ cần xem, nặng nhất trước. Bấm giờ để xem đúng chỗ đó, bấm **Chỗ này ổn** để bỏ qua. Kết quả chỉ để tham khảo, không chặn việc đăng.
+
+- Lời đọc: Whisper nghe lại video, so với kịch bản, tìm câu đọc sai, thiếu hoặc cụt. Câu tiếng Việt chỉ sai một tiếng thì tool không báo, vì Whisper hay nghe nhầm một tiếng đứng riêng.
+- Hình, tiếng, phụ đề: im lặng, vỡ tiếng, sai độ to, hình đen, đứng hình, lệch độ dài, phụ đề chồng nhau hoặc quá nhanh.
+- Nội dung: AI chỉ chỗ YouTube có thể hạn chế hoặc tắt kiếm tiền, kèm câu thay thế nhẹ hơn.
+
+Có việc khác thì soát dừng lại nhường, xong việc đó soát tiếp. Bỏ dấu **Tự soát sau mỗi lần làm video** để chỉ soát khi bấm.
+
 ## Ảnh bìa, series và phụ đề
 
 - Ảnh bìa: AI nghĩ 3 mẫu chữ to 2-4 từ, tool vẽ bằng nhân vật trong video. Sửa được chữ rồi vẽ lại.
@@ -118,6 +128,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `goiy.py`: ý tưởng truyện và chấm kịch bản.
 - `phude.py`: dịch phụ đề.
 - `lich.py`: lịch làm video và danh sách chờ duyệt.
+- `soat.py`: soát video trước khi đăng, nghe lời bằng `nghe.py`.
 - `stats.py`: số liệu kênh và video.
 - `tuan.py`: báo cáo tuần.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.

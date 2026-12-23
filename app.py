@@ -30,6 +30,7 @@ import nhac
 import phude
 import render
 import shorts
+import soat
 import stats
 import tiktok
 import tuan
@@ -452,6 +453,8 @@ def make(pid: str, body: Build):
         if not job.soft:  # video của lịch có tin chờ duyệt riêng
             bao.tell("xong", f"Đã làm xong video: {now['title'] or 'Video mới'}", pid)
         auto_after(pid)
+        if check_auto():
+            check_start(pid)
         if body.post:  # làm cả hai khổ thì đăng bản ngang, bản dọc có nút đăng riêng
             try:
                 publish(pid, formats[0], body.post, job)
@@ -910,6 +913,102 @@ def hear_music(name: str):
     path = DATA / f"nhac-{name}.wav"
     voice.save(path, nhac.sample(name))
     return Response(path.read_bytes(), media_type="audio/wav")
+
+
+# ---------- soát video trước khi đăng ----------
+class Auto(BaseModel):
+    auto: bool
+
+
+class Fine(BaseModel):
+    fine: bool
+
+
+def check_auto():
+    path = DATA / "soat.json"
+    return json.loads(path.read_text())["auto"] if path.exists() else True
+
+
+def latest(p):
+    """Các khổ của lần làm gần nhất, khớp với phụ đề và giọng đọc đang có."""
+    have = {f: v for f, v in p["videos"].items() if (DATA / p["id"] / f"{f}.mp4").exists()}
+    last = max(have.values(), key=lambda v: v["made"], default=None)
+    return {f: v for f, v in have.items() if v["digest"] == last["digest"]} if (DATA / p["id"] / "phu-de.srt").exists() else {}
+
+
+def check_wait():
+    """Có việc nào khác đang chờ hoặc đang chạy thì soát nhường."""
+    return any(j["state"] == "running" for key, j in list(jobs.items()) if not key.startswith("soat "))
+
+
+def check_turn(pid, job, film=None):
+    """Một lượt soát trong hàng chờ chung. Có việc khác thì xếp lại xuống cuối hàng, xong việc đó lại soát tiếp."""
+    try:
+        with project_lock:
+            p = load(pid)
+        made = latest(p)
+        if not made:
+            raise HTTPException(409, "Video này không còn để soát.")
+        if not film or film.made != made:  # vừa làm lại video thì soát bản mới
+            film = soat.Check(p, folder(pid), made, settings())
+        got = film.go(check_wait, lambda x, m: job.update(progress=round(x, 3), message=m))
+        with project_lock:
+            if latest(load(pid)) != made:
+                raise soat.Paused
+            path = folder(pid) / "soat.json"
+            fine = {x["id"] for x in json.loads(path.read_text())["items"] if x.get("fine")} if path.exists() else set()
+            store(path, {**got, "items": [{**x, "fine": x["id"] in fine} for x in got["items"]]})
+        job.update(state="done", progress=1)
+    except soat.Paused:
+        job.update(message="Đang nhường máy cho việc khác")
+        time.sleep(.2)
+        runner.submit(lambda: check_turn(pid, job, film))
+    except HTTPException as e:  # video bị xoá giữa chừng
+        job.update(state="failed", message=e.detail)
+    except Exception:
+        logging.exception("Không soát được %s", pid)
+        job.update(state="failed", message="Có lỗi khi soát. Hãy thử lại, chi tiết nằm trong log của tool.")
+
+
+def check_start(pid):
+    key = "soat " + pid
+    with project_lock:
+        if jobs.get(key, {}).get("state") != "running":
+            job = jobs[key] = {"kind": "check", "state": "running", "progress": 0, "message": "Đang chờ tới lượt"}
+            runner.submit(lambda: check_turn(pid, job))
+
+
+@app.get("/api/projects/{pid}/check")
+def check_state(pid: str):
+    job, p, path = job_of("soat " + pid), load(pid), folder(pid) / "soat.json"
+    return {"auto": check_auto(), "job": job, "last": soat.show(json.loads(path.read_text()), p) if path.exists() else None}
+
+
+@app.post("/api/projects/{pid}/check")
+def check_video(pid: str):
+    if not latest(load(pid)):
+        raise HTTPException(422, "Hãy làm video trước rồi mới soát được.")
+    check_start(pid)
+    return check_state(pid)
+
+
+@app.put("/api/projects/{pid}/check/{item}")
+def check_fine(pid: str, item: str, body: Fine):
+    with project_lock:
+        path = folder(pid) / "soat.json"
+        got = json.loads(path.read_text()) if path.exists() else {"items": []}
+        found = next((x for x in got["items"] if x["id"] == item), None)
+        if not found:
+            raise HTTPException(404, "Không tìm thấy mục này. Hãy tải lại trang.")
+        found["fine"] = body.fine
+        store(path, got)
+    return check_state(pid)
+
+
+@app.put("/api/check")
+def check_setting(body: Auto):
+    store(DATA / "soat.json", body.model_dump())
+    return body
 
 
 # ---------- kho ý tưởng của từng kênh ----------

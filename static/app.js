@@ -463,6 +463,43 @@ function openReview(got) {
 }
 const reviewBox = () => el("section", {}, el("h3", {}, "Giữ người xem"), el("p", { className: "hint" }, "AI chấm 30 giây đầu, gợi ý câu viết lại và chỉ cảnh lê thê trong cả video."), el("div", {}, calm(working("check", "Chấm kịch bản", async () => { const id = project.id; toast("AI đang đọc kịch bản, mất khoảng nửa phút."); await saved(); const got = await api(`/projects/${id}/review`, "POST"); if (project?.id === id) { toast(""); openReview(got); } }))));
 
+/* ---------- soát trước khi đăng ---------- */
+const LEVELS = { 3: "Nghiêm trọng", 2: "Nên xem lại", 1: "Nhỏ" }, CHECKS = { loi: "Lời đọc", tieng: "Tiếng", hinh: "Hình", phu_de: "Phụ đề", noi_dung: "Nội dung" }, TOPICS = { bao_luc: "Bạo lực", tu_hai: "Tự hại", nguy_hiem: "Hành động nguy hiểm", tinh_duc: "Tình dục", thu_ghet: "Thù ghét", sai_su_that: "Gây hiểu lầm", tre_em: "Trẻ em" };
+let checked, checkPoll;
+function checkNote() {
+  const mine = checked?.id === project.id && checked, bad = mine && mine.last && !mine.last.old ? mine.last.items.filter(x => x.level === 3 && !x.fine).length : 0;
+  return bad ? el("p", { className: "warn" }, `Kết quả soát còn ${bad} chỗ nghiêm trọng chưa xử lý. Bạn vẫn đăng được.`) : mine && mine.job?.state === "running" && el("p", { className: "hint" }, "Video đang được soát, chưa có kết quả.");
+}
+function checkItem(x, old, mark) {
+  const jump = () => { const v = document.querySelector(`.film.${x.format} video`) || document.querySelector(".film video"), go = () => { v.currentTime = Math.max(0, x.at - 1); v.play().catch(() => {}); }; v.scrollIntoView({ block: "center" }); if (v.readyState) go(); else { v.addEventListener("loadedmetadata", go, { once: true }); v.load(); } };
+  return el("article", { className: "found l" + x.level }, el("div", { className: "row" }, el("b", {}, LEVELS[x.level]), el("span", { className: "hint" }, [CHECKS[x.kind], TOPICS[x.topic], x.where === "tieu_de" ? "tiêu đề" : x.where === "anh_bia" ? "ảnh bìa" : "", Object.keys(project.videos).length > 1 && x.format ? FORMATS[x.format] : ""].filter(Boolean).join(", "))),
+    el("p", {}, x.text), x.say && el("p", { className: "hint" }, `Câu trong kịch bản: “${x.say}”`), x.heard && el("p", { className: "hint" }, `Nghe được: “${x.heard}”`), x.better && el("p", { className: "better" }, "Nên đổi thành: ", x.better),
+    el("div", { className: "row" }, x.at != null && !old && button("play", "", jump, clock(Math.floor(x.at)), { "aria-label": "Xem ở " + clock(Math.floor(x.at)) }), x.scene != null && button(null, "", () => { tab = "script"; choose(x.scene); }, `Tới cảnh ${x.scene + 1}`),
+      !old && button(x.fine ? null : "check", "quiet", guard(() => mark(x)), x.fine ? "Bỏ dấu ổn" : "Chỗ này ổn")));
+}
+function checkBox() {
+  if (!Object.keys(project.videos).length) return null;
+  const id = project.id, box = el("section", { className: "stack checkup" }), path = `/projects/${id}/check`;
+  const take = got => { checked = { ...got, id }; paint(); clearTimeout(checkPoll); if (got.job?.state === "running") checkPoll = setTimeout(load, 2000); };
+  const load = async () => { if (!box.isConnected) return; try { const got = await api(path); if (box.isConnected) take(got); } catch (e) { toast(e.message); } };
+  const mark = async x => take(await api(`${path}/${x.id}`, "PUT", { fine: !x.fine }));
+  const paint = () => {
+    const { last, job, auto } = checked, busy = job?.state === "running", open = last ? last.items.filter(x => !x.fine) : [], fine = last ? last.items.filter(x => x.fine) : [], list = items => items.map(x => checkItem(x, last.old, mark)), shut = box.querySelectorAll("details"), was = [...shut].filter(d => d.open).map(d => d.dataset.name);
+    const more = (name, title, items) => items.length > 0 && el("details", { "data-name": name, open: was.includes(name) }, el("summary", {}, title), el("div", { className: "founds" }, list(items)));
+    box.replaceChildren(...[el("div", { className: "row" }, el("h2", { className: "grow" }, "Soát trước khi đăng"), !busy && button("check", "", guard(async () => take(await api(path, "POST"))), last ? "Soát lại" : "Soát video")),
+      busy && el("div", { className: "stack tight" }, el("div", { className: "row" }, el("span", { className: "grow", role: "status" }, job.message), el("span", { className: "percent" }, Math.round(job.progress * 100) + "%")), el("div", { className: "meter" }, (() => { const i = el("i"); i.style.width = job.progress * 100 + "%"; return i; })())),
+      job?.state === "failed" && el("p", { className: "error" }, job.message),
+      last ? [last.old && el("p", { className: "warn" }, "Kết quả này là của bản video trước, chưa phải bản đang có."), ...last.notes.map(n => el("p", { className: "warn" }, n)),
+        el("p", {}, el("span", { className: "state " + (open.length ? "run" : "done") }), el("b", {}, open.length ? `${open.length} chỗ cần xem` : last.notes.length ? "Phần đã soát đều đạt" : "Đạt"), el("span", { className: "hint" }, `, soát ${moment(last.at * 1000)}`)),
+        el("div", { className: "founds" }, list(open.slice(0, 6))), more("more", `Xem thêm ${open.length - 6} chỗ`, open.slice(6)), more("fine", `Đã đánh dấu ổn (${fine.length})`, fine)]
+        : !busy && el("p", { className: "hint" }, `Tool nghe lại lời đọc so với kịch bản, xem hình, tiếng, phụ đề${project.platform === "tiktok" ? "" : " và nội dung theo luật của YouTube"}.`),
+      el("label", { className: "check" }, el("input", { type: "checkbox", checked: auto, onchange: guard(async e => { await api("/check", "PUT", { auto: e.target.checked }); checked.auto = e.target.checked; }) }), "Tự soát sau mỗi lần làm video")].flat(3).filter(Boolean));
+  };
+  if (checked?.id === id) paint(); else box.append(el("h2", {}, "Soát trước khi đăng"));
+  setTimeout(load);
+  return box;
+}
+
 /* ---------- video và đăng ---------- */
 /* Ô chọn kênh, chế độ và đối tượng. value() trả về null khi không đăng. */
 function postOptions(none, meant) {
@@ -479,7 +516,7 @@ const calm = b => { b.className = ""; return b; };
 const working = (name, text, act) => { const b = button(name, "main", guard(async () => { b.disabled = true; try { await act(); } finally { b.disabled = false; } }), text); return b; };
 function askPost(f, v) {
   sheet("Đăng lên YouTube", close => { const options = postOptions(null, project.channel); return [el("div", {}, el("b", {}, project.title), el("p", { className: "hint" }, "Tiêu đề, mô tả và thẻ lấy từ mục Nội dung để đăng YouTube.")),
-    project.posts.some(p => p.format === f) && el("p", { className: "warn" }, "Khổ này đã đăng rồi. Đăng tiếp sẽ tạo thêm một video mới trên kênh."), v.stale && el("p", { className: "warn" }, "Video này chưa có các thay đổi mới nhất."), longNote(v.seconds),
+    project.posts.some(p => p.format === f) && el("p", { className: "warn" }, "Khổ này đã đăng rồi. Đăng tiếp sẽ tạo thêm một video mới trên kênh."), v.stale && el("p", { className: "warn" }, "Video này chưa có các thay đổi mới nhất."), longNote(v.seconds), checkNote(),
     options.nodes, el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), working("send", "Đăng", () => started("youtube", { format: f, ...options.value() }, close)))]; });
 }
 function askMake() {
@@ -508,7 +545,7 @@ function videoTab() {
   const copy = (label, input) => el("div", { className: "copy" }, field(label, input), button("copy", "quiet", guard(async () => { await navigator.clipboard.writeText(input.value); toast("Đã chép."); }), "Chép"));
   const say = el("textarea", { rows: 5, value: project.say.map(x => `${x.word} = ${x.spoken}`).join("\n"), oninput: () => { project.say = say.value.split("\n").map(l => l.split("=")).filter(p => p.length > 1).map(([w, ...s]) => ({ word: w.trim(), spoken: s.join("=").trim() })); changed(); } });
   const other = story() ? "so_do" : "nguoi_que", youtube = project.platform !== "tiktok";
-  return el("div", {}, films(), shortsBox(), coverBox(),
+  return el("div", {}, films(), checkBox(), shortsBox(), coverBox(),
     el("section", { className: "stack" }, el("h2", {}, youtube ? "Nội dung để đăng YouTube" : "Nội dung để đăng TikTok"), el("div", { className: "publish" }, el("div", { className: "stack" }, copy("Tiêu đề", el("input", { value: project.title, oninput: e => { project.title = e.target.value; document.querySelector(".title input").value = project.title; changed(); } })),
       youtube && seriesFields(), youtube && copy("Thẻ YouTube, cách nhau bằng dấu phẩy", el("textarea", { rows: 3, value: project.tags.join(", "), oninput: e => { project.tags = e.target.value.split(",").map(x => x.trim()).filter(Boolean); changed(); } })), (youtube ? tube.channels : tiktok.accounts).length > 0 && field(youtube ? "Kênh YouTube" : "Tài khoản TikTok", select(youtube ? { "": "Chưa chọn kênh", ...Object.fromEntries(tube.channels.map(c => [c.id, c.title])) } : accountList("Chưa chọn tài khoản"), (youtube ? channelOf : accountOf)(project.channel) ? project.channel : "", e => { project.channel = e.target.value; const series = youtube && channelOf(project.channel)?.plan?.series || ""; if (series !== project.series) { project.series = series; project.episode = 0; } changed(true); })), field("Đăng ở", select(PLATFORMS, project.platform, e => { if ((project.platform === "tiktok") !== (e.target.value === "tiktok")) project.channel = ""; project.platform = e.target.value; changed(true); }))),
       el("div", { className: "stack" }, youtube && copy("Mô tả YouTube", el("textarea", { rows: 6, value: project.description, oninput: e => { project.description = e.target.value; changed(); } })), !youtube && copy("Mô tả TikTok kèm hashtag", el("textarea", { rows: 4, value: project.caption, oninput: e => { project.caption = e.target.value; changed(); } }))))),
