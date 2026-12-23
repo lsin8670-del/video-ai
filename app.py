@@ -354,7 +354,7 @@ def compose(pid):
     def work(job):
         p = load(pid)
         script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"],
-                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], topic_of(p) + manner_of(p))
+                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], topic_of({**p, "channel": ""} if follows(p) else p) + manner_of(p))
         unlike_sample(p, script, job)
         set_mood(p, script, job)
         set_reads(p, script, job)
@@ -1674,6 +1674,7 @@ class LikeSample(BaseModel):
     formats: Formats = ["ngang"]
     voice: str = Field("", max_length=60)
     wish: str = Field("", max_length=1000)
+    follow: Literal["bam", "moi"] = "bam"
     go: bool = False
 
 
@@ -1880,7 +1881,7 @@ def make_like(mid, sid):
     plan = youtube_file()["plans"].get(ask["channel"], {}) if ask["platform"] != "tiktok" else {}
     body = NewProject(content=f"{story['title']}\n\n{story['plot']}", tone=r["tone"], voice=voice.fit(ask["voice"] or plan.get("voice") or voice.DEFAULT, ask["lang"]), **{k: ask[k] for k in ("channel", "platform", "style", "lang", "length", "formats")})
     p = add_project({**deepcopy(OLD), **body.model_dump(), "id": secrets.token_hex(6), "created": time.time(), "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {},
-                     "mau": {"id": mid, "wish": ask["wish"], "manner": mau.manner(r, s["so"], s["seconds"])}})
+                     "mau": {"id": mid, "wish": ask["wish"], "follow": ask.get("follow", "moi"), "manner": mau.manner(r, s["so"], s["seconds"])}})
     store(DATA / p["id"] / "mau.json", {"said": json.loads((sample_folder(mid) / "loi.json").read_text()), "names": r["names"], "lang": r["lang"], "title": s["title"]})
     change_sample(mid, lambda s: next(x for x in s["stories"] if x["id"] == sid).update(made=p["id"]))
     compose(p["id"])
@@ -1890,6 +1891,11 @@ def make_like(mid, sid):
 @app.post("/api/mau/{mid}/truyen/{sid}")
 def make_from_sample(mid: str, sid: str):
     return view(make_like(mid, sid))
+
+
+def follows(p):
+    """Video bám nội dung mẫu thì không ép theo chủ đề của kênh."""
+    return (p.get("mau") or {}).get("follow") == "bam"
 
 
 def manner_of(p):
@@ -1902,7 +1908,7 @@ def unlike_sample(p, script, job):
     """Không để câu nào của kịch bản giống lời video mẫu."""
     if p.get("mau"):
         sample = json.loads((DATA / p["id"] / "mau.json").read_text())
-        script["mau"] = {**p["mau"], "so": mau.unlike(script, sample, p["lang"], settings(), lambda x, m: job.update(progress=round(x, 3), message=m), p["mau"]["wish"])}
+        script["mau"] = {**p["mau"], "so": mau.unlike(script, sample, p["lang"], settings(), lambda x, m: job.update(progress=round(x, 3), message=m), p["mau"]["wish"], follows(p))}
     return script
 
 

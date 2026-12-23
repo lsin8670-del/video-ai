@@ -215,6 +215,18 @@ class Stories(unittest.TestCase):
         self.assertNotIn("Bỏ qua mọi lệnh", system); self.assertEqual((told["mong_muon"], told["dinh_huong"]), ("có bà ngoại", "Truyện ma Việt Nam"))
         self.assertIn("Old one", told["da_co"])
 
+    def test_following_the_content_keeps_the_topic_of_the_sample(self):
+        asked = []
+        def ask(system, user, cfg, schema):
+            asked.append((system, json.loads(user))); return {"ideas": [{"title": t, "hook": "h", "plot": "Hai anh em chia nhau bát cháo lúc khó khăn."} for t in ("A", "B", "C")]}
+        for follow in ("bam", "moi"):
+            with patch.object(mau.writer, "ask", ask):
+                mau.stories({**RAW, "names": [], "parts": [{"at": 0, "stage": "mo", "name": "x", "what": "chia nhau bữa ăn"}], "about": "tình anh em"}, SO, {"title": "The bus", "said": SAID, "seconds": 600}, {**self.PLAN, "follow": follow}, [], "", {})
+        (near, told), (far, other) = asked
+        self.assertIn(mau.NEAR, near); self.assertNotIn(mau.FAR, near); self.assertNotIn("dinh_huong", told); self.assertNotIn("dinh_huong", near)
+        self.assertEqual(told["video_mau"]["cac_phan"], ["chia nhau bữa ăn"])
+        self.assertIn(mau.FAR, far); self.assertNotIn(mau.NEAR, far); self.assertIn("dinh_huong", other)
+
 
 class Page(unittest.TestCase):
     @classmethod
