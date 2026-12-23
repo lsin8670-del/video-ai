@@ -61,6 +61,23 @@ Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, g
 
 Bấm "Nối kênh" trong mục YouTube và làm theo các bước để tạo Client ID của Google (một lần), rồi nối kênh. Quyền đăng nằm trong `data/youtube.json`, chỉ tài khoản của bạn trên máy đọc được.
 
+Khi đăng có thể chọn **Hẹn giờ công khai**, YouTube tự mở video đúng giờ. Ảnh bìa đang chọn, phụ đề và danh sách phát được gửi cùng video. Phần nào hỏng thì bấm **Gửi lại**, tool chỉ gửi phần còn thiếu.
+
+- Ảnh bìa: kênh phải xác minh số điện thoại ở https://youtube.com/verify.
+- Phụ đề và danh sách phát: cần quyền `youtube.force-ssl`. Kênh nối từ bản cũ phải nối lại một lần.
+
+## Ảnh bìa, series và phụ đề
+
+- Ảnh bìa: AI nghĩ 3 mẫu chữ to 2-4 từ, tool vẽ bằng nhân vật trong video. Sửa được chữ rồi vẽ lại.
+- Series: đặt tên ở chủ đề kênh. Video mới tự thành tập kế tiếp, có câu mời xem tập sau và vào danh sách phát cùng tên.
+- Phụ đề: dịch sang 8 thứ tiếng, giữ nguyên thời gian từng câu.
+
+## Ý tưởng và giữ người xem
+
+- **YouTube > Ý tưởng**: AI gợi ý truyện hợp chủ đề kênh, không trùng truyện đã làm hoặc đã bỏ. Bấm **Viết kịch bản** để làm luôn.
+- **Chấm kịch bản**: AI chấm 30 giây đầu, gợi ý câu viết lại và chỉ cảnh lê thê.
+- **Thống kê**: mỗi video có biểu đồ người xem ở lại và chỗ mất nhiều người nhất.
+
 ## TikTok
 
 Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô tả riêng, lưu trong `data/tiktok.json` và `data/tiktok/`. Bấm "Xuất cho TikTok" ở một đoạn cắt hoặc ở video chọn đăng TikTok, AI viết mô tả rồi đưa vào hàng chờ. TikTok không cho công cụ cá nhân tự đăng công khai, nên nút "Mở TikTok để đăng" chép mô tả, tải video và mở trang đăng của TikTok.
@@ -72,6 +89,10 @@ Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `shorts.py`, `nghe.py`: tải video, tìm và cắt đoạn, nghe lời.
 - `tiktok.py`: mô tả cho hàng chờ TikTok.
+- `bia.py`, `bia.html`: nghĩ và vẽ ảnh bìa.
+- `goiy.py`: ý tưởng truyện và chấm kịch bản.
+- `phude.py`: dịch phụ đề.
+- `stats.py`: số liệu kênh và video.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
