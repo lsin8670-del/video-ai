@@ -61,6 +61,7 @@ ACTIONS = {
     "chi": "chỉ vào khung chữ, không có khung thì chỉ người bên cạnh", "vay": "vẫy tay", "ngoi": "ngồi xuống ghế", "nghi": "chống cằm nghĩ", "om_dau": "ôm đầu", "nhay": "nhảy mừng", "giat_minh": "giật mình", "nga": "ngã xuống sàn, nằm bất động", "nam": "nằm trên giường, chỉ dùng ở phong_ngu, benh_vien",
 }
 TUNES = {"u_am": "u ám, bí ẩn, có điều không lành", "cang_thang": "căng thẳng, bị rình rập, đuổi bắt, cao trào", "buon": "buồn, mất mát, nhớ thương", "yen": "yên bình, đời thường, trước khi có chuyện hoặc sau khi đã qua", "khong": "không có nhạc"}
+HOWS = {"thi_tham": "thì thầm sát tai", "run": "run rẩy vì sợ", "don_dap": "dồn dập, gấp gáp", "buon": "buồn, trầm xuống", "cham": "chậm rãi, nhấn từng chữ"}  # cách đọc một câu, xem giong.py
 FACES = {"thuong": "bình thường", "vui": "vui", "lo": "lo", "buon": "buồn", "gian": "giận", "bat_ngo": "bất ngờ"}
 BEAT = {"type": "object", "additionalProperties": False, "required": ["who", "line", "do", "pos", "mood", "talk", "icon"],
         "properties": {"who": {"type": "string"}, "line": {"type": "integer"}, "do": {"enum": list(ACTIONS)}, "pos": {"type": "integer"},
@@ -324,9 +325,23 @@ def clean_beats(beats, names, lines, place):
 MAX_SCENES = 250
 
 
+def clean_reads(reads, lines):
+    """Các câu đọc khác bình thường, mỗi câu một mục. Câu đầu cảnh đã có khoảng nghỉ chuyển cảnh nên không ngưng thêm."""
+    out = {}
+    for x in reads if isinstance(reads, list) else []:
+        line = x.get("line") if isinstance(x, dict) else None
+        if isinstance(line, int) and 1 <= line <= lines and line not in out:
+            row = {"line": line, "how": x.get("how") if x.get("how") in HOWS else "", "rest": x.get("rest") is True and line > 1}
+            if row["how"] or row["rest"]:
+                out[line] = row
+    return [out[n] for n in sorted(out)]
+
+
 def clean_mood(s, lines):
     """Nhạc nền và câu có giật mình. Cảnh chưa chọn thì không thêm mục nào, để kịch bản cũ giữ nguyên."""
     out, scare = {"tune": s["tune"]} if s.get("tune") in TUNES else {}, s.get("scare")
+    if reads := clean_reads(s.get("reads"), lines):
+        out["reads"] = reads
     return {**out, "scare": min(scare, lines)} if isinstance(scare, int) and scare > 0 else out
 
 

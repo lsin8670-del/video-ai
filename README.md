@@ -105,6 +105,12 @@ Chỉ có ở kiểu người que. Truyện mới có sẵn cả hai, tắt đư
 - Nhạc do tool tự tổng hợp nên không vướng bản quyền. AI chọn u ám, căng thẳng, buồn hoặc yên bình cho từng cảnh, sửa được. Nhạc tự nhỏ đi khi có lời đọc.
 - Giật mình: phim lặng gần một giây rồi hồn ma lao ra kèm tiếng động lớn. AI chọn 2-4 chỗ, chuyển, bỏ hoặc thêm bằng nút **Hồn ma lao ra** dưới từng câu. Hình không chớp quá 3 lần mỗi giây.
 
+## Cách đọc từng câu
+
+Chỉ có ở kiểu người que. Mặc định tắt, bật cho từng video trong tab "Kịch bản".
+
+AI chọn câu nào đọc thì thầm, run sợ, dồn dập, buồn hoặc chậm rãi, và chỗ ngưng trước cao trào. Phần lớn câu đọc bình thường. Đổi được dưới từng câu, bấm hình cái loa để nghe riêng câu đó. Bỏ chọn **Đọc có cảm xúc ở những câu đã chọn** thì cả video đọc bình thường.
+
 ## TikTok
 
 Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô tả riêng, lưu trong `data/tiktok.json` và `data/tiktok/`. Bấm "Xuất cho TikTok" ở một đoạn cắt hoặc ở video chọn đăng TikTok, AI viết mô tả rồi đưa vào hàng chờ. TikTok không cho công cụ cá nhân tự đăng công khai, nên nút "Mở TikTok để đăng" chép mô tả, tải video và mở trang đăng của TikTok.
@@ -132,6 +138,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `stats.py`: số liệu kênh và video.
 - `tuan.py`: báo cáo tuần.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
+- `giong.py`: cách đọc từng câu, chỉnh tiếng và AI chọn.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
 - `nhac.py`: tổng hợp nhạc nền, tiếng giật mình, trộn với giọng đọc.

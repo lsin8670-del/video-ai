@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 import art
+import giong
 import nhac
 import sound
 import voice
@@ -39,11 +40,14 @@ def scene_audio(project, index, folder):
     parts, t, timing = [np.zeros(int(LEAD * SR))], LEAD, {"starts": [], "ends": []}
     for n, line in enumerate(scene["lines"], 1):
         name, look = writer.speaker(project, scene, n)
-        a = voice.act(voice.speak(Path(folder) / "giong", line, project["lang"], name, custom), look)
+        how, rest, gap = giong.of(project, scene, n)
+        a = voice.act(giong.speak(Path(folder) / "giong", line, project["lang"], name, custom, how), look)
+        parts.append(np.zeros(int(rest * SR)))
+        t += rest
         timing["starts"].append(t)
         timing["ends"].append(t + len(a) / SR)
-        parts += [a, np.zeros(int(GAP * SR))]
-        t += len(a) / SR + GAP
+        parts += [a, np.zeros(int(GAP * gap * SR))]
+        t += len(a) / SR + GAP * gap
         if n == nhac.scare(project, scene):
             timing["scare"] = [t, t + nhac.QUIET, t + nhac.QUIET + nhac.SHOW]  # bắt đầu lặng, hồn ma hiện, hồn ma mất
             parts.append(np.zeros(int(nhac.PAUSE * SR)))

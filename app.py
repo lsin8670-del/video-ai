@@ -24,6 +24,7 @@ import art
 import bao
 import bia
 import binhluan
+import giong
 import goiy
 import lich
 import nhac
@@ -47,7 +48,7 @@ PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", URL.split("://")[-1]}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}, "music": False, "volume": nhac.USUAL, "scares": False}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}, "music": False, "volume": nhac.USUAL, "scares": False, "feel": False}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 project_lock = RLock()
 
@@ -105,7 +106,7 @@ def change_project(pid, change):
 
 def digest(p):
     look = [p["style"], p["cast"]] if p["style"] == "nguoi_que" else [p["theme"], p["host"]]
-    parts = [nhac.bare(p["scenes"]), p["say"], look[0], p["lang"], p["voice"], look[1]] + (nhac.marks(p) if p["style"] == "nguoi_que" else [])
+    parts = [nhac.bare(p["scenes"]), p["say"], look[0], p["lang"], p["voice"], look[1]] + (nhac.marks(p) + giong.marks(p) if p["style"] == "nguoi_que" else [])
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
@@ -267,6 +268,7 @@ class Edit(BaseModel):
     music: bool = False
     volume: int = Field(nhac.USUAL, ge=0, le=100)
     scares: bool = False
+    feel: bool = False
     theme: str = Field("vang", pattern="^(vang|xanh|la|cam)$")
 
 
@@ -351,6 +353,7 @@ def compose(pid):
         script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"],
                               lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], topic_of(p))
         set_mood(p, script, job)
+        set_reads(p, script, job)
         change_project(pid, lambda now: now.update(script))
     start(pid, "write", "AI đang viết kịch bản", work)
 
@@ -373,7 +376,7 @@ def create(body: NewProject):
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "channel": body.channel, "lang": body.lang, "length": body.length,
          "theme": body.theme, "voice": voice.fit(body.voice, body.lang), "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
-         "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "music": nhac.READY and body.style == "nguoi_que", "scares": nhac.READY and body.style == "nguoi_que"}
+         "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "music": nhac.READY and body.style == "nguoi_que", "scares": nhac.READY and body.style == "nguoi_que", "feel": giong.READY and body.style == "nguoi_que"}
     p = add_project({**deepcopy(OLD), **p})
     compose(p["id"])
     return view(p)
@@ -421,7 +424,7 @@ def translate(pid: str):
     plans = {c["id"]: y["plans"][c["id"]] for c in y["channels"] if y["plans"].get(c["id"], {}).get("topic")}
     same = [c for c, plan in plans.items() if plan["lang"] == lang]
     channel = "" if old["platform"] == "tiktok" else old["channel"] if old["channel"] in same else same[0] if len(same) == 1 else ""
-    p = add_project({**deepcopy(OLD), **{k: old[k] for k in ("content", "length", "theme", "platform", "host", "style", "formats", "tone", "music", "volume", "scares") if k in old},
+    p = add_project({**deepcopy(OLD), **{k: old[k] for k in ("content", "length", "theme", "platform", "host", "style", "formats", "tone", "music", "volume", "scares", "feel") if k in old},
                      "id": secrets.token_hex(6), "created": time.time(), "lang": lang, "channel": channel, "voice": voice.fit(plans[channel]["voice"] if channel else "", lang),
                      "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}})
 
@@ -727,7 +730,7 @@ def reread(pid: str, index: int):
         busy(pid)
         p = scene_of(pid, index)
         for n, line in enumerate(p["scenes"][index]["lines"], 1):
-            voice.forget(folder(pid) / "giong", [line], p["lang"], writer.speaker(p, p["scenes"][index], n)[0], {x["word"]: x["spoken"] for x in p["say"]})
+            giong.forget(folder(pid) / "giong", line, p["lang"], writer.speaker(p, p["scenes"][index], n)[0], {x["word"]: x["spoken"] for x in p["say"]})
         for v in p["videos"].values():
             v["digest"] = ""
         save(p)
@@ -878,6 +881,45 @@ def review(pid: str):
         return goiy.review(p, settings())
     except writer.WriterError as e:
         raise HTTPException(502, str(e))
+
+
+# ---------- cách đọc từng câu ----------
+def set_reads(p, script, job):
+    """Kịch bản vừa viết xong thì chọn cách đọc. AI không chọn được thì đọc bình thường."""
+    if p["style"] != "nguoi_que" or not p["feel"]:
+        return
+    job.update(message="AI đang chọn cách đọc từng câu")
+    try:
+        giong.choose(script, p["lang"], settings())
+    except Exception:
+        logging.exception("AI chưa chọn được cách đọc cho %s", p["id"])
+
+
+@app.post("/api/projects/{pid}/reads")
+def choose_reads(pid: str):
+    """AI chọn lại, trang tự điền vào các cảnh rồi lưu."""
+    p = load(pid)
+    if p["style"] != "nguoi_que" or not p["scenes"]:
+        raise HTTPException(422, "Chỉ video kể chuyện đã có kịch bản mới chọn được cách đọc.")
+    try:
+        giong.choose(p, p["lang"], settings())
+    except writer.WriterError as e:
+        raise HTTPException(502, str(e))
+    return [s.get("reads", []) for s in p["scenes"]]
+
+
+@app.get("/api/projects/{pid}/scenes/{index}/lines/{line}.wav")
+def hear_line(pid: str, index: int, line: int):
+    """Nghe riêng một câu, đúng giọng và cách đọc sẽ có trong video."""
+    p = scene_of(pid, index)
+    s = p["scenes"][index]
+    if not 1 <= line <= len(s["lines"]):
+        raise HTTPException(404, "Không có câu này.")
+    name, look = writer.speaker(p, s, line)
+    a = giong.speak(folder(pid) / "giong", s["lines"][line - 1], p["lang"], name, {x["word"]: x["spoken"] for x in p["say"]}, giong.of(p, s, line)[0])
+    path = folder(pid) / "nghe-cau.wav"
+    voice.save(path, voice.act(a, look))
+    return Response(path.read_bytes(), media_type="audio/wav")
 
 
 # ---------- nhạc nền và giật mình ----------

@@ -72,7 +72,7 @@ def pronounce(text, custom):
     return text
 
 
-def _generate(text, lang, name):
+def _generate(text, lang, name, speed=0.95):
     with _lock:
         if lang == "en":
             import soxr
@@ -83,7 +83,7 @@ def _generate(text, lang, name):
             plain = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)).replace("đ", "d").replace("Đ", "D")
             if not re.search(r"\w", plain):
                 return np.zeros(SR // 4)
-            audio, rate = _loaded["en"].create(plain, voice=ENGLISH[name], speed=0.95, lang="en-gb" if ENGLISH[name][0] == "b" else "en-us")
+            audio, rate = _loaded["en"].create(plain, voice=ENGLISH[name], speed=speed, lang="en-gb" if ENGLISH[name][0] == "b" else "en-us")
             return soxr.resample(audio, rate, SR)
         if "vi" not in _loaded:
             from vieneu import Vieneu
@@ -93,18 +93,18 @@ def _generate(text, lang, name):
         return audio
 
 
-def cached(folder, text, lang, name):
-    key = [lang, name, text]
+def cached(folder, text, lang, name, *speed):
+    key = [lang, name, text, *map(str, speed)]
     return Path(folder) / (hashlib.sha256("\0".join(key).encode()).hexdigest()[:24] + ".wav")
 
 
-def speak(folder, line, lang, name, custom):
+def speak(folder, line, lang, name, custom, *speed):
     """Âm thanh của một câu, đã cắt khoảng lặng hai đầu và đưa về cùng độ to."""
     text = pronounce(line, custom)
-    path = cached(folder, text, lang, name)
+    path = cached(folder, text, lang, name, *speed)
     with _lock:
         if not path.exists():
-            a = _generate(text, lang, name)
+            a = _generate(text, lang, name, *speed)
             loud = np.flatnonzero(np.abs(a) > 0.01)
             if len(loud):
                 a = a[max(loud[0] - SR // 50, 0):loud[-1] + SR // 15]

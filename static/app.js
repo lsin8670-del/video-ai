@@ -248,7 +248,7 @@ function cover(p) { const s = shot(p.cover, 0); return p.seconds ? el("div", { c
 
 /* ---------- lưu ---------- */
 const story = () => project.style === "nguoi_que", running = () => project.job?.state === "running";
-const payload = () => Object.fromEntries(["channel", "series", "episode", "title", "description", "tags", "say", "cast", "scenes", "theme", "voice", "platform", "formats", "host", "caption", "music", "volume", "scares"].map(k => [k, project[k]]));
+const payload = () => Object.fromEntries(["channel", "series", "episode", "title", "description", "tags", "say", "cast", "scenes", "theme", "voice", "platform", "formats", "host", "caption", "music", "volume", "scares", "feel"].map(k => [k, project[k]]));
 /* Mọi thay đổi đi qua đây. redraw: vẽ lại phần sửa vì có thêm hoặc bớt ô. */
 function changed(redraw) {
   stopPlay();
@@ -296,7 +296,7 @@ function choose(i, focus) {
 function strip() {
   return el("nav", { className: "strip", "aria-label": "Các cảnh", onkeydown: e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (d && e.target.matches(".frame")) { e.preventDefault(); choose(at + d, true); } } },
     project.scenes.map((s, i) => el("button", { type: "button", className: "frame", "aria-current": i === at, "aria-label": `Cảnh ${i + 1}: ${summary(s)}`, onclick: () => choose(i) }, el("span", { className: "n" }, i + 1), el("span", {}, shot(project, i, view), el("small", {}, summary(s))))),
-    button("plus", "quiet", () => { const last = project.scenes[at], fresh = { ...structuredClone(last), scare: undefined, heading: "", items: [], source: "", lines: ["Câu mới."], ...(story() ? { beats: last.beats.filter((b, n, all) => all.findIndex(x => x.who === b.who) === n).map(b => ({ ...b, line: 1, do: "dung", talk: false })) } : {}) }; project.scenes.splice(at + 1, 0, fresh); project.warnings.splice(at + 1, 0, []); at++; open = null; changed(true); }, "Thêm cảnh"));
+    button("plus", "quiet", () => { const last = project.scenes[at], fresh = { ...structuredClone(last), scare: undefined, reads: undefined, heading: "", items: [], source: "", lines: ["Câu mới."], ...(story() ? { beats: last.beats.filter((b, n, all) => all.findIndex(x => x.who === b.who) === n).map(b => ({ ...b, line: 1, do: "dung", talk: false })) } : {}) }; project.scenes.splice(at + 1, 0, fresh); project.warnings.splice(at + 1, 0, []); at++; open = null; changed(true); }, "Thêm cảnh"));
 }
 function viewer() {
   const scene = project.scenes[at], index = at, box = el("div", { className: "shot", role: "img", "aria-label": `Hình cảnh ${at + 1}` });
@@ -331,7 +331,7 @@ function viewer() {
 }
 
 /* ---------- sửa một cảnh ---------- */
-function shift(scene, from, by) { for (const x of [...scene.items, ...(scene.beats || [])]) if (x.line >= from) x.line = Math.max(1, x.line + by); if (scene.scare >= from) scene.scare += by; }
+function shift(scene, from, by) { for (const x of [...scene.items, ...(scene.beats || []), ...(scene.reads || [])]) if (x.line >= from) x.line = Math.max(1, x.line + by); if (scene.scare >= from) scene.scare += by; }
 function lineBox(scene, i) {
   const n = i + 1, acts = scene.beats?.filter(b => b.line === n) || [];
   const text = el("textarea", { value: scene.lines[i], rows: 1, "aria-label": "Câu " + n, oninput: () => { if (text.value.trim()) { scene.lines[i] = text.value.replace(/\n/g, " "); changed(); } },
@@ -349,12 +349,12 @@ function lineBox(scene, i) {
   const who = project.cast?.find(c => c.name === speakerOf(scene, n));
   return el("div", { className: "line" },
     el("div", { className: "who" }, story() ? [el("span", { className: "dot", style: `background:${who ? HEX[who.shirt] : "transparent"}` }), speaker] : el("span", { className: "num" }, "Câu " + n), el("span", { className: "grow" }),
-      button("plus", "quiet", insert, "", { title: "Thêm câu sau câu này", "aria-label": "Thêm câu sau câu " + n }),
-      button("close", "quiet", () => { scene.lines.splice(i, 1); if (scene.scare === n) delete scene.scare; if (scene.beats) scene.beats = scene.beats.filter(b => b.line !== n || b === open); shift(scene, n + 1, -1); for (const x of scene.items) x.line = Math.min(x.line, scene.lines.length); open = null; changed(true); }, "", { disabled: scene.lines.length < 2, title: "Bỏ câu này", "aria-label": "Bỏ câu " + n })),
+      story() && hearLine(n), button("plus", "quiet", insert, "", { title: "Thêm câu sau câu này", "aria-label": "Thêm câu sau câu " + n }),
+      button("close", "quiet", () => { scene.lines.splice(i, 1); if (scene.scare === n) delete scene.scare; setReads(scene, (scene.reads || []).filter(x => x.line !== n)); if (scene.beats) scene.beats = scene.beats.filter(b => b.line !== n || b === open); shift(scene, n + 1, -1); for (const x of scene.items) x.line = Math.min(x.line, scene.lines.length); open = null; changed(true); }, "", { disabled: scene.lines.length < 2, title: "Bỏ câu này", "aria-label": "Bỏ câu " + n })),
     text,
     story() && el("div", { className: "acts" }, acts.map(b => el("button", { type: "button", className: "act", "aria-expanded": open === b, onclick: () => { open = open === b ? null : b; draw(); } },
       el("span", { className: "dot", style: `background:${HEX[project.cast.find(c => c.name === b.who)?.shirt]}` }), el("span", {}, el("b", {}, b.who), " " + ACTIONS[b.do].toLowerCase() + (b.mood === "thuong" ? "" : ", " + FACES[b.mood].toLowerCase())), b.icon && drawing(b.icon, 20))),
-      project.cast.length > 0 && scene.beats.length < 16 && button("plus", "act add", () => { const last = scene.beats[scene.beats.length - 1]; open = { who: project.cast.find(c => !acts.some(b => b.who === c.name))?.name || project.cast[0].name, line: n, do: "dung", pos: last ? last.pos % 5 + 1 : 3, mood: "thuong", talk: false, icon: "" }; scene.beats.push(open); changed(true); }, "Hành động"), scareChip(scene, n)),
+      project.cast.length > 0 && scene.beats.length < 16 && button("plus", "act add", () => { const last = scene.beats[scene.beats.length - 1]; open = { who: project.cast.find(c => !acts.some(b => b.who === c.name))?.name || project.cast[0].name, line: n, do: "dung", pos: last ? last.pos % 5 + 1 : 3, mood: "thuong", talk: false, icon: "" }; scene.beats.push(open); changed(true); }, "Hành động"), scareChip(scene, n), readChips(scene, n)),
     acts.includes(open) && beatEditor(scene, open));
 }
 function beatEditor(scene, b) {
@@ -380,7 +380,7 @@ function inspector() {
     el("section", {}, el("h3", {}, story() ? "Khung chữ treo trên cảnh" : "Chữ trên hình"),
       el("input", { value: scene.heading, "aria-label": "Tiêu đề", placeholder: story() ? "Tiêu đề, để trống nếu không cần khung" : "Tiêu đề", oninput: e => { scene.heading = e.target.value; changed(); } }),
       scene.items.map(x => itemBox(scene, x)), (scene.items.length > 0 || scene.source) && el("input", { value: scene.source, "aria-label": "Nguồn", placeholder: "Nguồn số liệu, không bắt buộc", oninput: e => { scene.source = e.target.value; changed(); } }),
-      scene.items.length < most && el("div", {}, button("plus", "", () => { scene.items.push({ label: "Ý mới", value: null, suffix: "", note: "", icon: "", line: 1 }); changed(true); }, "Thêm ý"))), moodBox(), reviewBox());
+      scene.items.length < most && el("div", {}, button("plus", "", () => { scene.items.push({ label: "Ý mới", value: null, suffix: "", note: "", icon: "", line: 1 }); changed(true); }, "Thêm ý"))), moodBox(), feelBox(), reviewBox());
 }
 
 /* ---------- nhạc nền và giật mình ---------- */
@@ -407,6 +407,38 @@ function moodBox() {
       toast("AI đang đọc truyện, mất khoảng nửa phút."); await saved(); const got = await api(`/projects/${id}/mood`, "POST");
       if (project?.id !== id || got.length !== project.scenes.length) return;
       project.scenes.forEach((s, i) => { s.tune = got[i].tune; if (got[i].scare) s.scare = Math.min(got[i].scare, s.lines.length); else delete s.scare; }); toast(""); changed(true);
+    }))));
+}
+
+/* ---------- cách đọc từng câu ---------- */
+const READS = { "": "Đọc bình thường", thi_tham: "Thì thầm", run: "Run sợ", don_dap: "Dồn dập", buon: "Buồn", cham: "Chậm rãi" };
+const readOf = (scene, n) => scene.reads?.find(x => x.line === n);
+function setReads(scene, all) { if (all.length) scene.reads = all.sort((a, b) => a.line - b.line); else delete scene.reads; }
+function setRead(scene, n, change) {
+  const x = { line: n, how: "", rest: false, ...readOf(scene, n), ...change };
+  setReads(scene, [...(scene.reads || []).filter(y => y.line !== n), ...(x.how || x.rest ? [x] : [])]); changed(true);
+}
+function readChips(scene, n) {
+  if (!project.feel) return [];
+  const x = readOf(scene, n);
+  return [select(READS, x?.how || "", e => setRead(scene, n, { how: e.target.value }), { className: x?.how ? "act read on" : "act read", "aria-label": `Cách đọc câu ${n}` }),
+    n > 1 && el("button", { type: "button", className: x?.rest ? "act on" : "act add", "aria-pressed": !!x?.rest, title: x?.rest ? "Bỏ chỗ ngưng này" : "Lặng gần một giây rồi mới đọc câu này", onclick: () => setRead(scene, n, { rest: !x?.rest }) }, icon(x?.rest ? "close" : "plus"), "Ngưng trước câu")];
+}
+function hearLine(n) {
+  const id = project.id, index = at;
+  return listen(async () => { await saved(); return `/api/projects/${id}/scenes/${index}/lines/${n}.wav?v=${Date.now()}`; }, "", "Nghe câu " + n);
+}
+function feelBox() {
+  if (!story()) return null;
+  const all = project.scenes.flatMap(s => s.reads || []), lines = project.scenes.reduce((sum, s) => sum + s.lines.length, 0), count = all.filter(x => x.how).length, rests = all.filter(x => x.rest).length;
+  const kinds = Object.entries(READS).slice(1).map(([k, name]) => [name, all.filter(x => x.how === k).length]).filter(([, many]) => many).map(([name, many]) => `${name.toLowerCase()} ${many}`);
+  return el("section", { className: "mood" }, el("h3", {}, "Cách đọc của cả video"), el("label", { className: "check" }, el("input", { type: "checkbox", checked: project.feel, onchange: e => { project.feel = e.target.checked; changed(true); } }), "Đọc có cảm xúc ở những câu đã chọn"),
+    project.feel && el("p", { className: "hint" }, all.length ? `${count} trong ${lines} câu đọc khác bình thường${kinds.length ? ": " + kinds.join(", ") : ""}.${rests ? ` Ngưng trước ${rests} câu.` : ""}` : "Chưa có câu nào. Chọn cách đọc dưới từng câu, hoặc để AI chọn."),
+    project.feel && el("div", {}, calm(working("again", "AI chọn cách đọc", async () => {
+      const id = project.id; if (all.length && !await confirmed("Để AI chọn lại?", "Cách đọc đang chọn ở các câu sẽ được thay.", "Chọn lại")) return;
+      toast("AI đang đọc truyện, mất khoảng nửa phút."); await saved(); const got = await api(`/projects/${id}/reads`, "POST");
+      if (project?.id !== id || got.length !== project.scenes.length) return;
+      project.scenes.forEach((s, i) => setReads(s, got[i].filter(x => x.line <= s.lines.length))); toast(""); changed(true);
     }))));
 }
 
