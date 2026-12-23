@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 from threading import Lock, RLock
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 import art
+import bao
 import bia
 import binhluan
 import goiy
@@ -208,6 +209,8 @@ def start(pid, kind, message, work):
         except Exception:
             logging.exception("Việc %s của %s lỗi", kind, pid)
             job.update(state="failed", message="Có lỗi khi xử lý. Hãy thử lại, chi tiết nằm trong log của tool.")
+        if job["state"] == "failed":
+            tell_failed(pid, job)
     runner.submit(run)
 
 
@@ -435,6 +438,7 @@ def make(pid: str, body: Build):
                 make_covers(pid)
             except Exception:  # video đã xong, thiếu ảnh bìa thì vẫn dùng được và có nút làm lại
                 logging.exception("Không làm được ảnh bìa cho %s", pid)
+        bao.tell("xong", f"Đã làm xong video: {now['title'] or 'Video mới'}", pid)
         if body.post:  # làm cả hai khổ thì đăng bản ngang, bản dọc có nút đăng riêng
             try:
                 publish(pid, formats[0], body.post, job)
@@ -569,10 +573,11 @@ def dress(pid, video, job):
 
 def publish(pid, fmt, post, job):
     p, channel = load(pid), channel_of(post.channel)
-    job.update(progress=0, message=f"Đang đăng lên {channel['title']}")
+    job.update(progress=0, message=f"Đang đăng lên {channel['title']}", posting=p["title"])
     at = due(post)
     video = youtube.upload(youtube_file()["client"], channel, folder(pid) / f"{fmt}.mp4", youtube.details(p, "public" if post.at else post.privacy, post.kids, at), lambda x: job.update(progress=round(x, 3)))
     keep(video, lambda: change_project(pid, lambda now: now["posts"].append({"format": fmt, **posted(channel, post, at, video)})))
+    tell_posted(f"{p['title']} (bản {'dọc' if fmt == 'doc' else 'ngang'})", channel, at, pid)
     try:
         dress(pid, video, job)
     except Exception:  # video đã lên kênh, báo cả lượt là lỗi thì người dùng sẽ đăng lại
@@ -1173,9 +1178,10 @@ def post_clip(cid: str, clip: str, body: Post):
         full = next((p["url"] for p in project["posts"] if p["format"] == "ngang" and p["privacy"] != "private" and p.get("due", 0) <= max(at, time.time())), "") if project else ""
         if full:
             about["description"] = f"{'Xem bản đầy đủ' if lang == 'vi' else 'Watch the full story'}: {full}\n\n#Shorts"
-        job["message"] = f"Đang đăng lên {channel['title']}"
+        job.update(message=f"Đang đăng lên {channel['title']}", posting=title)
         video = youtube.upload(youtube_file()["client"], channel, CUTS / cid / f"{clip}.mp4", youtube.details(about, "public" if body.at else body.privacy, body.kids, at), lambda x: job.update(progress=round(x, 3)))
         keep(video, lambda: change_cut(cid, lambda c: clip_of(c, clip)["posts"].append(posted(channel, body, at, video))))
+        tell_posted(title, channel, at, "cat/" + cid)
     start(cid, "post", "Đang chờ tới lượt đăng", work)
     return view_cut(cid)
 
@@ -1338,6 +1344,82 @@ def tiktok_video(pid: str, tai: bool = False):
     return FileResponse(DATA / "tiktok" / f"{pid}.mp4", filename=f"{title}.mp4" if tai else None)
 
 
+# ---------- báo tin Telegram ----------
+bao.setup(lambda: (DATA, URL), store)
+
+
+def tell_posted(title, channel, at, link):
+    bao.tell("xong", f"Đã đăng lên kênh YouTube {channel['title']}: {title}" + (". Video tự công khai đúng giờ hẹn." if at else ""), link)
+
+
+def tell_failed(key, job):
+    """Không kèm lý do, vì câu báo lỗi có thể chứa điều riêng tư."""
+    if job["kind"] not in ("render", "post"):
+        return
+    cut = CUTS / key / "cat.json"
+    title = job.get("posting") or json.loads((cut if cut.exists() else DATA / key / "project.json").read_text())["title"] or "Video mới"
+    if job["kind"] == "post" or "posting" in job:
+        bao.tell("loi", f"Đăng video chưa xong: {title}. Hãy mở tool xem lý do trước khi đăng lại.", "cat/" + key if cut.exists() else key)
+    else:
+        bao.tell("loi", f"Chưa làm xong video: {title}. Hãy mở tool xem lý do.", key)
+
+
+class Token(BaseModel):
+    token: Any = ""  # kiểm tra trong bao.py, để câu báo lỗi của FastAPI không chép lại token
+
+
+class Chat(BaseModel):
+    id: int
+
+
+class Kinds(BaseModel):
+    xong: bool = True
+    loi: bool = True
+    tiktok: bool = True
+    duyet: bool = True
+    canh_bao: bool = True
+
+
+@app.exception_handler(bao.BaoError)
+def telegram_trouble(request: Request, e: bao.BaoError):
+    return JSONResponse({"detail": str(e)}, e.status)
+
+
+@app.get("/api/telegram")
+def telegram_state():
+    return bao.view()
+
+
+@app.put("/api/telegram")
+def telegram_connect(body: Token):
+    return bao.connect(body.token)
+
+
+@app.delete("/api/telegram")
+def telegram_leave():
+    return bao.leave()
+
+
+@app.get("/api/telegram/chats")
+def telegram_chats():
+    return bao.chats()
+
+
+@app.put("/api/telegram/chat")
+def telegram_choose(body: Chat):
+    return bao.choose(body.id)
+
+
+@app.put("/api/telegram/kinds")
+def telegram_kinds(body: Kinds):
+    return bao.switch(body.model_dump(exclude_unset=True))
+
+
+@app.post("/api/telegram/test")
+def telegram_test():
+    return bao.test()
+
+
 app.mount("/stage", StaticFiles(directory=ROOT / "stage"))
 app.mount("/fonts", StaticFiles(directory=ROOT / "fonts"))
 app.mount("/", StaticFiles(directory=ROOT / "static", html=True))
@@ -1352,4 +1434,5 @@ if __name__ == "__main__":
         except ValueError as e:
             sys.exit(str(e))
         sys.exit("Đã đặt mật khẩu. Khởi động lại tool để áp dụng.")
+    bao.watch(lambda: tiktok_file()["posts"])
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

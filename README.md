@@ -21,7 +21,7 @@ Script tự cài ffmpeg, Node, Python, trình duyệt dựng hình và giọng �
 AI viết kịch bản dùng một trong hai cách:
 
 - [Claude Code](https://code.claude.com/docs/en/setup) đã đăng nhập trên máy đó.
-- Endpoint tương thích OpenAI và API key, nhập trong "Cài đặt AI" trên trang.
+- Endpoint tương thích OpenAI và API key, nhập trong "Cài đặt" trên trang.
 
 ## Chạy
 
@@ -39,7 +39,7 @@ Muốn mở ra Internet thì đặt mật khẩu, đặt tool sau Caddy để c�
         reverse_proxy 127.0.0.1:8765
     }
 
-Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key và quyền đăng YouTube, đừng gửi cho người khác.
+Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép thư mục `data/`. Thư mục này chứa cả API key, token Telegram và quyền đăng YouTube, đừng gửi cho người khác.
 
 ## Thống kê
 
@@ -83,6 +83,10 @@ Khi đăng có thể chọn **Hẹn giờ công khai**, YouTube tự mở video 
 
 Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô tả riêng, lưu trong `data/tiktok.json` và `data/tiktok/`. Bấm "Xuất cho TikTok" ở một đoạn cắt hoặc ở video chọn đăng TikTok, AI viết mô tả rồi đưa vào hàng chờ. TikTok không cho công cụ cá nhân tự đăng công khai, nên nút "Mở TikTok để đăng" chép mô tả, tải video và mở trang đăng của TikTok.
 
+## Báo tin Telegram
+
+Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: tạo bot bằng @BotFather, dán token, bấm Start trong bot rồi xác nhận tên mình. Tool nhắn khi video làm xong, đăng xong, bị lỗi hoặc tới giờ đăng TikTok. Bot chỉ gửi cho người đã xác nhận và không nhận lệnh. Token nằm trong `data/telegram.json`, chỉ tài khoản của bạn trên máy đọc được. Tin có link mở đúng trang khi tool chạy với `VIDEO_TOOL_URL`.
+
 ## Mã nguồn
 
 - `login.py`: mật khẩu và phiên đăng nhập.
@@ -90,6 +94,7 @@ Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `shorts.py`, `nghe.py`: tải video, tìm và cắt đoạn, nghe lời.
 - `tiktok.py`: mô tả cho hàng chờ TikTok.
+- `bao.py`: gửi tin Telegram và nhắc giờ đăng TikTok.
 - `bia.py`, `bia.html`: nghĩ và vẽ ảnh bìa.
 - `binhluan.py`: đọc và phân tích bình luận.
 - `goiy.py`: ý tưởng truyện và chấm kịch bản.

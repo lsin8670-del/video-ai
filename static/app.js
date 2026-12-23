@@ -157,7 +157,7 @@ const postedLine = p => p.due * 1000 > Date.now() ? `Hẹn công khai trên ${p.
 const seeTube = p => el("a", { href: p.url, target: "_blank", rel: "noopener" }, "Xem trên YouTube");
 
 /* ---------- trang đầu ---------- */
-const topBar = here => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), el("span", {}, "Xưởng video")), el("nav", { className: "places" }, [["", "Làm video"], ["cat", "Cắt Shorts"], ["kenh", "YouTube"], ["tiktok", "TikTok"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v, k === "tiktok" && waitingNow() > 0 && el("span", { className: "badge", title: "Video tới giờ đăng" }, waitingNow())))), el("span", { className: "grow" }), button("gear", "quiet", openSettings, "Cài đặt AI"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
+const topBar = here => el("header", { className: "top" }, el("a", { className: "brand", href: "#" }, el("img", { src: "icon.svg", alt: "" }), el("span", {}, "Xưởng video")), el("nav", { className: "places" }, [["", "Làm video"], ["cat", "Cắt Shorts"], ["kenh", "YouTube"], ["tiktok", "TikTok"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v, k === "tiktok" && waitingNow() > 0 && el("span", { className: "badge", title: "Video tới giờ đăng" }, waitingNow())))), el("span", { className: "grow" }), button("gear", "quiet", openSettings, "Cài đặt"), account.login && button("lock", "quiet", openAccount, "Tài khoản"));
 const DEMO = {
   so_do: { style: "so_do", theme: "vang", lang: "vi", host: "nu", art: {}, scenes: [{ kind: "so_lon", heading: "Số người xem mỗi tháng", icon: "", mood: "bat_ngo", items: [{ label: "", value: 72, suffix: "%", note: "", icon: "", line: 1 }], source: "", lines: ["Bảy mươi hai phần trăm xem trên điện thoại."] }] },
   nguoi_que: { style: "nguoi_que", theme: "vang", lang: "vi", host: "nu", art: {}, cast: [{ name: "a", look: "nu", shirt: "do" }, { name: "b", look: "nam", shirt: "xanh" }], scenes: [{ place: "pho", light: "chieu", weather: "tanh", heading: "", items: [], source: "", lines: ["Chiều hôm đó, họ gặp lại nhau."], beats: [{ who: "a", line: 1, do: "vay", pos: 2, mood: "vui", talk: false, icon: "" }, { who: "b", line: 1, do: "dung", pos: 4, mood: "bat_ngo", talk: false, icon: "" }] }] },
@@ -806,6 +806,51 @@ function markPosted(p, keep) {
       if (url.value.trim() && !/^https:\/\/([a-z]+\.)?tiktok\.com\/\S*$/.test(url.value.trim())) { url.focus(); throw new Error("Đường dẫn phải là của tiktok.com."); }
       await keep(p, { posted: true, url: url.value.trim() }); close(); drawTikTok(); }))]; });
 }
+
+/* ---------- báo tin Telegram ---------- */
+const TELLS = { xong: "Video làm xong hoặc đăng xong", loi: "Làm hoặc đăng video bị lỗi", tiktok: "Tới giờ đăng TikTok", duyet: "Video chờ bạn duyệt", canh_bao: "Cảnh báo khác" };
+const openTelegram = guard(async () => {
+  let t = await api("/telegram"), wait;
+  sheet("Báo tin Telegram", close => {
+    const body = el("div", { className: "stack" }), out = (url, text) => el("a", { href: url, target: "_blank", rel: "noopener" }, text), shut = () => button(null, "quiet", close, "Đóng");
+    const note = el("p", { role: "status" }), say = (text, className = "error") => { note.textContent = text; note.className = className; note.hidden = !text; };
+    const act = (name, className, text, fn) => { const b = button(name, className, async () => { say(""); b.disabled = true; try { await fn(); } catch (e) { say(e.message); } finally { b.disabled = false; } }, text); return b; };
+    const show = async work => { t = await work; draw(); body.querySelector("input, .main")?.focus(); };
+    const leave = (text, why) => act(null, "quiet danger", text, async () => { if (await confirmed(text + "?", why, text)) await show(api("/telegram", "DELETE")); });
+    function askToken() {
+      const token = el("input", { type: "password", autocomplete: "off", maxLength: 200, placeholder: "123456789:AAH..." });
+      return [el("p", {}, "Tool nhắn tin qua một bot của riêng bạn. Tạo bot miễn phí, mất khoảng 2 phút:"),
+        el("ol", { className: "steps" }, el("li", {}, "Trong Telegram, mở ", out("https://t.me/BotFather", "@BotFather"), " rồi bấm Start."), el("li", {}, "Gửi ", el("code", {}, "/newbot"), "."),
+          el("li", {}, "BotFather hỏi tên bot, gõ gì cũng được, ví dụ Xưởng video."), el("li", {}, "Nó hỏi tiếp username: chữ không dấu, viết liền, kết thúc bằng bot, ví dụ ", el("code", {}, "xuong_video_cua_toi_bot"), ". Báo trùng thì thử tên khác."),
+          el("li", {}, "BotFather gửi lại một dòng dạng ", el("code", {}, "123456789:AAH..."), ", đó là token. Chép cả dòng và dán vào đây.")),
+        field("Token của bot", token), el("p", { className: "hint" }, "Token như chìa khoá của bot, đừng gửi cho ai. Tool cất trên máy chủ và không hiện lại."),
+        el("div", { className: "row end" }, shut(), act(null, "main", "Tiếp tục", () => show(api("/telegram", "PUT", { token: token.value }))))];
+    }
+    function askChat() {
+      const line = el("p", { role: "status" }, "Đang chờ bạn bấm Start..."), people = el("ul", { className: "people" }); let known = "";
+      const look = async () => {
+        if (!line.isConnected) return;
+        try {
+          const got = await api("/telegram/chats"), now = JSON.stringify(got);
+          if (now !== known) { known = now; people.replaceChildren(...got.map(c => el("li", {}, el("b", { className: "grow" }, c.name), act("check", "", "Đúng là tôi", () => show(api("/telegram/chat", "PUT", { id: c.id })))))); }
+          line.className = ""; line.textContent = !got.length ? "Đang chờ bạn bấm Start..." : got.length > 1 ? "Có nhiều người đã nhắn cho bot. Chọn đúng bạn:" : "Đã thấy một người. Có phải bạn không?";
+        } catch (e) { line.className = "error"; line.textContent = e.message; }
+        wait = setTimeout(look, 3000);
+      };
+      setTimeout(look);
+      return [el("ol", { className: "steps" }, el("li", {}, "Mở ", out("https://t.me/" + t.bot, "@" + t.bot), " trong Telegram."), el("li", {}, "Bấm Start. Không thấy nút Start thì nhắn một chữ bất kỳ."), el("li", {}, "Quay lại đây và xác nhận tên của bạn.")),
+        line, people, el("div", { className: "row" }, leave("Dùng bot khác", "Tool quên token đang có, bạn dán token mới."), el("span", { className: "grow" }), shut())];
+    }
+    function ready() {
+      return [el("p", {}, "Đang gửi cho ", el("b", {}, t.chat), " qua ", out("https://t.me/" + t.bot, "@" + t.bot), "."), t.problem && el("p", { className: "warn", role: "status" }, "Lần gửi gần nhất bị lỗi. " + t.problem),
+        titled("Báo tin khi", el("div", { className: "tells", role: "group", "aria-label": "Báo tin khi" }, Object.entries(TELLS).map(([k, v]) => el("label", { className: "check" }, el("input", { type: "checkbox", checked: t.kinds[k], onchange: async e => { const box = e.target; try { t = await api("/telegram/kinds", "PUT", { [k]: box.checked }); } catch (err) { box.checked = !box.checked; say(err.message); } } }), v)))),
+        el("div", { className: "row" }, leave("Ngắt Telegram", "Tool xoá token và không nhắn nữa. Bot vẫn còn trong Telegram của bạn."), el("div", { className: "row sends" }, shut(), act("send", "main", "Gửi thử", async () => { await show(api("/telegram/test", "POST")); say("Đã gửi. Mở Telegram để xem.", ""); })))];
+    }
+    function draw() { clearTimeout(wait); say(""); const parts = (!t.bot ? askToken() : !t.chat ? askChat() : ready()).filter(Boolean); body.replaceChildren(...parts.slice(0, -1), note, parts.at(-1)); }
+    draw(); return body;
+  });
+});
+document.getElementById("open-telegram").onclick = openTelegram;
 
 /* ---------- khung ---------- */
 function waiting() {
