@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 import art
+import nhac
 import sound
 import voice
 import writer
@@ -43,6 +44,10 @@ def scene_audio(project, index, folder):
         timing["ends"].append(t + len(a) / SR)
         parts += [a, np.zeros(int(GAP * SR))]
         t += len(a) / SR + GAP
+        if n == nhac.scare(project, scene):
+            timing["scare"] = [t, t + nhac.QUIET, t + nhac.QUIET + nhac.SHOW]  # bắt đầu lặng, hồn ma hiện, hồn ma mất
+            parts.append(np.zeros(int(nhac.PAUSE * SR)))
+            t += nhac.PAUSE
     timing["frames"] = int(np.ceil((t + TAIL) * FPS))
     clip, joined = np.zeros(timing["frames"] * SR // FPS), np.concatenate(parts)
     clip[:len(joined)] = joined
@@ -69,7 +74,7 @@ def draw(project, timings, fmt, work, kept, progress):
     kept.mkdir(exist_ok=True)
     starts = np.cumsum([0] + [t["frames"] for t in timings])
     stage = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((ROOT / "stage").iterdir()))).hexdigest()
-    base = {k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")}
+    base = {k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")} | {"scenes": nhac.bare(project["scenes"])}
     files = []
     for a, b in pieces(timings):
         told = project["style"] == "nguoi_que"  # kiểu sơ đồ đổi màu theo thứ tự cảnh và nháy mắt theo giờ của cả phim
@@ -175,7 +180,7 @@ def build(project, folder, formats, progress):
             told = project["style"] == "nguoi_que"
             tracks[f] = work / f"tieng-{f if told else 'chung'}.wav"
             if not tracks[f].exists():
-                voice.save(tracks[f], speech + sound.track(project, timings, f, len(speech)) if told else speech)
+                voice.save(tracks[f], nhac.mix(project, timings, speech, sound.track(project, timings, f, len(speech))) if told else speech)
         levels = {t: loudness(t) for t in set(tracks.values())}
         part = (0.97 - VOICE) / len(formats)
         for n, f in enumerate(formats):

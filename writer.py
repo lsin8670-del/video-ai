@@ -57,6 +57,7 @@ ACTIONS = {
     "vao": "đi từ ngoài khung hình vào chỗ pos", "ra": "đi ra khỏi khung hình", "dung": "đứng ở pos, đang ở chỗ khác thì đi tới", "di_bo": "đi bộ liên tục, cảnh trôi theo, chỉ dùng ở pho, lang_que, cho",
     "chi": "chỉ vào khung chữ, không có khung thì chỉ người bên cạnh", "vay": "vẫy tay", "ngoi": "ngồi xuống ghế", "nghi": "chống cằm nghĩ", "om_dau": "ôm đầu", "nhay": "nhảy mừng", "giat_minh": "giật mình", "nga": "ngã xuống sàn, nằm bất động", "nam": "nằm trên giường, chỉ dùng ở phong_ngu, benh_vien",
 }
+TUNES = {"u_am": "u ám, bí ẩn, có điều không lành", "cang_thang": "căng thẳng, bị rình rập, đuổi bắt, cao trào", "buon": "buồn, mất mát, nhớ thương", "yen": "yên bình, đời thường, trước khi có chuyện hoặc sau khi đã qua", "khong": "không có nhạc"}
 FACES = {"thuong": "bình thường", "vui": "vui", "lo": "lo", "buon": "buồn", "gian": "giận", "bat_ngo": "bất ngờ"}
 BEAT = {"type": "object", "additionalProperties": False, "required": ["who", "line", "do", "pos", "mood", "talk", "icon"],
         "properties": {"who": {"type": "string"}, "line": {"type": "integer"}, "do": {"enum": list(ACTIONS)}, "pos": {"type": "integer"},
@@ -308,6 +309,12 @@ def clean_beats(beats, names, lines, place):
 MAX_SCENES = 250
 
 
+def clean_mood(s, lines):
+    """Nhạc nền và câu có giật mình. Cảnh chưa chọn thì không thêm mục nào, để kịch bản cũ giữ nguyên."""
+    out, scare = {"tune": s["tune"]} if s.get("tune") in TUNES else {}, s.get("scare")
+    return {**out, "scare": min(scare, lines)} if isinstance(scare, int) and scare > 0 else out
+
+
 def clean(script, style="so_do"):
     """Chuẩn hoá kịch bản từ AI hoặc từ giao diện, để phần dựng hình luôn nhận dữ liệu hợp lệ."""
     cast = clean_cast(script.get("cast")) if style == "nguoi_que" else []
@@ -329,7 +336,7 @@ def clean(script, style="so_do"):
             place = s.get("place") if s.get("place") in PLACES else "trong"
             scenes.append({"place": place, "light": s.get("light") if s.get("light") in LIGHTS else "ngay",
                            "weather": s.get("weather") if s.get("weather") in WEATHERS else "tanh", "heading": text(s.get("heading"), 120), "items": items,
-                           "source": text(s.get("source"), 140), "lines": lines, "beats": clean_beats(s.get("beats"), {x["name"] for x in cast}, len(lines), place)})
+                           "source": text(s.get("source"), 140), "lines": lines, "beats": clean_beats(s.get("beats"), {x["name"] for x in cast}, len(lines), place), **clean_mood(s, len(lines))})
             continue
         kind = s.get("kind") if s.get("kind") in KINDS else "tieu_de"
         mood = s.get("mood") if s.get("mood") in MOODS else "khong"

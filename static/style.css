@@ -204,3 +204,7 @@ dialog form, #youtube[open] { display: grid; gap: 16px; } #youtube { width: min(
 .approve { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px 24px; align-items: start; margin-top: 16px; } .approve video { display: block; width: 100%; max-height: 70vh; border-radius: 10px; background: #000; } .approve p { margin: 0; overflow-wrap: anywhere; }
 .approve .covers { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 3px; margin-top: 6px; } .approve details { margin-top: 12px; } .plans > .empty { margin-top: 16px; } .week { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 10px 20px; align-items: end; }
 @media (max-width: 960px) { .approve, .week { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 480px) { .sub { flex-wrap: wrap; gap: 2px; } .sub a { padding: 7px 9px; } }
+
+/* nhạc nền và giật mình */
+.tune { grid-column: 1 / -1; } .act.scare { background: #45231F; color: var(--red); } .act.scare:hover:enabled { background: #57302B; }
+.mood .row { flex-wrap: nowrap; } .mood .row > span { flex: none; } .mood .seek { flex: 1; min-width: 0; } .mood .percent { width: 44px; text-align: right; }

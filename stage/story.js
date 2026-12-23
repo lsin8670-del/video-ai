@@ -359,6 +359,31 @@
     }).sort((a, b) => a.y - b.y).forEach(a => a.draw());
   }
 
+  /* ---------- giật mình ---------- */
+  /* Phim tối dần lúc lặng, hồn ma lao tới, tối hẳn rồi cảnh cũ trở lại: chỉ hai lần sáng tối trong hơn hai giây. */
+  function jump(cast, [still, hit, back], t) {
+    if (t < still || t > back + .4) return;
+    const { W, H } = V, dark = a => { c.fillStyle = `rgba(4,4,7,${a})`; c.fillRect(0, 0, W, H); };
+    if (t < hit || t >= back) return dark(t < hit ? .8 * ease(t, still, .5) : 1 - ease(t, back, .4));
+    const u = t - hit, calm = Math.exp(-2.6 * u), z = Math.min(W * .4, H * .44) / 100 * (.6 + .4 * ease(u, 0, .13)) * (1 + .08 * u), pale = LOOKS.ma.skin, hair = "#121015";
+    dark(.92); seed = 60000; c.save(); c.translate(W / 2 + Math.sin(u * 61) * W * .02 * calm, H * .5 + Math.sin(u * 53 + 1) * W * .016 * calm); c.rotate(Math.sin(u * 43) * .04 * calm); c.scale(z, z);
+    glow(0, 0, 190, "#CFE3F2", .5);
+    curve([[-94, -40], [-70, -110], [0, -126], [70, -110], [94, -40], [110, 90], [98, 220], [-98, 220], [-110, 90]], true); paint(hair, 3);
+    curve([[-170, 420], [-150, 250], [-118, 150], [-40, 116], [40, 116], [118, 150], [150, 250], [170, 420]], true); paint(SHIRTS[(cast.find(x => LOOKS[x.look].ghost) || {}).shirt] || SHIRTS.trang, 4);
+    oval(0, 0, 78, 99, 1); paint(pale, 4);
+    for (const e of [-1, 1]) {
+      oval(e * 31, -8, 25, 30, .8); paint("#8D8C96", 0); oval(e * 31, -6, 20, 25, .8); paint("#0B090C", 2); c.beginPath(); c.arc(e * 28, -4, 4, 0, TAU); c.fillStyle = "#F6F3E8"; c.fill();
+      line([[e * 56, -50], [e * 34, -48], [e * 14, -34]], 4, INK, .8); line([[e * 33, 20], [e * 36, 44], [e * 33, 66]], 3, "#3A3640", .8);
+    }
+    oval(0, 56, 23, 12 + 22 * ease(u, 0, .18), .8); paint("#0B090C", 3);
+    curve([[-80, -56], [-34, -108], [-6, -98], [-40, -50], [-56, 40], [-66, 150], [-96, 150], [-92, 20]], true); paint(hair, 2); curve([[80, -56], [40, -106], [10, -100], [48, -52], [62, 30], [74, 150], [98, 150], [92, 20]], true); paint(hair, 2);
+    for (const e of [-1, 1]) {                                       // hai bàn tay áp lên màn hình
+      for (let i = -2; i < 3; i++) { const f = [[e * 104 + i * 8, 126], [e * 104 + i * 13, 100], [e * 104 + i * 15, 76 + Math.abs(i) * 7]]; line(f, 12, INK, .6); line(f, 8, pale, .6); }
+      oval(e * 104, 134, 23, 21, .8); paint(pale, 3);
+    }
+    c.restore(); dark(ease(t, back - .15, .15));
+  }
+
   let sheet;                                                         // lớp riêng để hồn ma mờ đều, không lộ nét chồng nhau
   function layer(top) { const { width, height } = top.canvas; sheet ||= document.createElement("canvas"); sheet.width = width; sheet.height = height; const x = sheet.getContext("2d"); x.setTransform(top.getTransform()); return x; }
   let grain;
@@ -394,6 +419,7 @@
       if (s.place === "lop_hoc") for (let i = 0, n = W > 1200 ? 8 : 5; i < n; i++) { seed = 40000 + i * 500; person({ x: W * (i + .5) / n, y: H + (W > 1200 ? 165 : 30) + i % 2 * 22, size: W > 1200 ? 1.05 : 1.5, face: i % 3 ? 1 : -1, look: ["nam", "nu", "be_trai", "nu"][i % 4], shirt: CROWD[(i + 1) % 6], back: true, id: i + 1, T: t }); }
       c.restore();
       if (rain && OPEN.includes(s.place)) { drops(0, 0, W, H, 150); if (flash(t)) { c.fillStyle = `rgba(225,232,255,${flash(t)})`; c.fillRect(0, 0, W, H); } }
+      if (tm.scare) jump(project.cast, tm.scare, t);
       finish(light); caption(s.lines, tm, t);
     } };
   }

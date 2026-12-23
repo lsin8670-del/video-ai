@@ -85,6 +85,13 @@ Khi đăng có thể chọn **Hẹn giờ công khai**, YouTube tự mở video 
 
 **YouTube > Lịch**: chọn ngày và giờ cho từng kênh, mỗi ngày nhiều nhất một video. Tới giờ, tool lấy ý tưởng cũ nhất của kênh, làm video và ảnh bìa rồi để ở **Chờ duyệt**. Tool không tự đăng. Kênh có 2 video chờ duyệt thì lịch tạm dừng. Mặc định tắt.
 
+## Nhạc nền và giật mình
+
+Chỉ có ở kiểu người que. Video mới có sẵn cả hai, video cũ thì bật trong tab "Kịch bản".
+
+- Nhạc do tool tự tổng hợp nên không vướng bản quyền. AI chọn u ám, căng thẳng, buồn hoặc yên bình cho từng cảnh, sửa được. Nhạc tự nhỏ đi khi có lời đọc.
+- Giật mình: phim lặng gần một giây rồi hồn ma lao ra kèm tiếng động lớn. AI chọn 2-4 chỗ, chuyển, bỏ hoặc thêm bằng nút **Hồn ma lao ra** dưới từng câu. Hình không chớp quá 3 lần mỗi giây.
+
 ## TikTok
 
 Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô tả riêng, lưu trong `data/tiktok.json` và `data/tiktok/`. Bấm "Xuất cho TikTok" ở một đoạn cắt hoặc ở video chọn đăng TikTok, AI viết mô tả rồi đưa vào hàng chờ. TikTok không cho công cụ cá nhân tự đăng công khai, nên nút "Mở TikTok để đăng" chép mô tả, tải video và mở trang đăng của TikTok.
@@ -111,6 +118,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
+- `nhac.py`: tổng hợp nhạc nền, tiếng giật mình, trộn với giọng đọc.
 - `art.py`: tìm hình minh hoạ theo emoji, thêm vài hình tự vẽ.
 - `render.py`: quay `stage/` thành từng đoạn bằng HyperFrames, ghép đoạn và tiếng. Đoạn không đổi được dùng lại ở lần làm sau.
 - `app.py`, `static/`: máy chủ và giao diện.

@@ -198,6 +198,17 @@ def reframe(width, height, frame):
             "[b]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[h];[n][h]overlay=(W-w)/2:(H-h)/2")
 
 
+def timed(project, home, used, said, first):
+    """Các câu của những cảnh này vẫn ở đúng giờ như trong video đã làm, ví dụ chưa thêm hay bỏ chỗ giật mình."""
+    at = sum(len(s["lines"]) for s in project["scenes"][:used[0]]) if used else 0
+    for i in used:
+        for t in render.scene_audio(project, i, home)[1]["starts"]:
+            if abs(first[i] + t - said[at][0]) > .1:
+                return False
+            at += 1
+    return True
+
+
 def redraw(project, home, clip, out, work, progress):
     """Vẽ lại đoạn này ở khổ dọc từ kịch bản. Trả về False khi kịch bản đã khác video."""
     where = [(i, line) for i, s in enumerate(project["scenes"]) for line in s["lines"]]
@@ -209,6 +220,8 @@ def redraw(project, home, clip, out, work, progress):
     for (i, _), (a, _, _) in zip(where, said):
         first.setdefault(i, a - render.LEAD)  # cảnh bắt đầu trước câu đầu một khoảng cố định
     used = [i for i, t in first.items() if t < clip["end"] and first.get(i + 1, float("inf")) > clip["start"]]
+    if not timed(project, home, used, said, first):
+        return False
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir()
     try:

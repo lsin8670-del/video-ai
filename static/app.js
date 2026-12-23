@@ -247,7 +247,7 @@ function cover(p) { const s = shot(p.cover, 0); return p.seconds ? el("div", { c
 
 /* ---------- lưu ---------- */
 const story = () => project.style === "nguoi_que", running = () => project.job?.state === "running";
-const payload = () => Object.fromEntries(["channel", "series", "episode", "title", "description", "tags", "say", "cast", "scenes", "theme", "voice", "platform", "formats", "host", "caption"].map(k => [k, project[k]]));
+const payload = () => Object.fromEntries(["channel", "series", "episode", "title", "description", "tags", "say", "cast", "scenes", "theme", "voice", "platform", "formats", "host", "caption", "music", "volume", "scares"].map(k => [k, project[k]]));
 /* Mọi thay đổi đi qua đây. redraw: vẽ lại phần sửa vì có thêm hoặc bớt ô. */
 function changed(redraw) {
   stopPlay();
@@ -281,7 +281,7 @@ function repaint() {
   const f = document.querySelector(".strip [aria-current=true]");
   if (f) { f.querySelector(".shot").paint(); f.querySelector("small").textContent = summary(project.scenes[at]); }
 }
-const summary = s => story() ? PLACES[s.place] : s.heading || s.lines[0];
+const summary = s => story() ? PLACES[s.place] + (project.scares && s.scare ? ", giật mình" : "") : s.heading || s.lines[0];
 function warnings() {
   document.querySelectorAll(".strip .frame").forEach((f, i) => f.querySelector("small").classList.toggle("alert", !!project.warnings[i]?.length));
   const w = document.querySelector(".side .numbers"), found = project.warnings[at] || [];
@@ -295,7 +295,7 @@ function choose(i, focus) {
 function strip() {
   return el("nav", { className: "strip", "aria-label": "Các cảnh", onkeydown: e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (d && e.target.matches(".frame")) { e.preventDefault(); choose(at + d, true); } } },
     project.scenes.map((s, i) => el("button", { type: "button", className: "frame", "aria-current": i === at, "aria-label": `Cảnh ${i + 1}: ${summary(s)}`, onclick: () => choose(i) }, el("span", { className: "n" }, i + 1), el("span", {}, shot(project, i, view), el("small", {}, summary(s))))),
-    button("plus", "quiet", () => { const last = project.scenes[at], fresh = { ...structuredClone(last), heading: "", items: [], source: "", lines: ["Câu mới."], ...(story() ? { beats: last.beats.filter((b, n, all) => all.findIndex(x => x.who === b.who) === n).map(b => ({ ...b, line: 1, do: "dung", talk: false })) } : {}) }; project.scenes.splice(at + 1, 0, fresh); project.warnings.splice(at + 1, 0, []); at++; open = null; changed(true); }, "Thêm cảnh"));
+    button("plus", "quiet", () => { const last = project.scenes[at], fresh = { ...structuredClone(last), scare: undefined, heading: "", items: [], source: "", lines: ["Câu mới."], ...(story() ? { beats: last.beats.filter((b, n, all) => all.findIndex(x => x.who === b.who) === n).map(b => ({ ...b, line: 1, do: "dung", talk: false })) } : {}) }; project.scenes.splice(at + 1, 0, fresh); project.warnings.splice(at + 1, 0, []); at++; open = null; changed(true); }, "Thêm cảnh"));
 }
 function viewer() {
   const scene = project.scenes[at], index = at, box = el("div", { className: "shot", role: "img", "aria-label": `Hình cảnh ${at + 1}` });
@@ -330,7 +330,7 @@ function viewer() {
 }
 
 /* ---------- sửa một cảnh ---------- */
-function shift(scene, from, by) { for (const x of [...scene.items, ...(scene.beats || [])]) if (x.line >= from) x.line = Math.max(1, x.line + by); }
+function shift(scene, from, by) { for (const x of [...scene.items, ...(scene.beats || [])]) if (x.line >= from) x.line = Math.max(1, x.line + by); if (scene.scare >= from) scene.scare += by; }
 function lineBox(scene, i) {
   const n = i + 1, acts = scene.beats?.filter(b => b.line === n) || [];
   const text = el("textarea", { value: scene.lines[i], rows: 1, "aria-label": "Câu " + n, oninput: () => { if (text.value.trim()) { scene.lines[i] = text.value.replace(/\n/g, " "); changed(); } },
@@ -349,11 +349,11 @@ function lineBox(scene, i) {
   return el("div", { className: "line" },
     el("div", { className: "who" }, story() ? [el("span", { className: "dot", style: `background:${who ? HEX[who.shirt] : "transparent"}` }), speaker] : el("span", { className: "num" }, "Câu " + n), el("span", { className: "grow" }),
       button("plus", "quiet", insert, "", { title: "Thêm câu sau câu này", "aria-label": "Thêm câu sau câu " + n }),
-      button("close", "quiet", () => { scene.lines.splice(i, 1); if (scene.beats) scene.beats = scene.beats.filter(b => b.line !== n || b === open); shift(scene, n + 1, -1); for (const x of scene.items) x.line = Math.min(x.line, scene.lines.length); open = null; changed(true); }, "", { disabled: scene.lines.length < 2, title: "Bỏ câu này", "aria-label": "Bỏ câu " + n })),
+      button("close", "quiet", () => { scene.lines.splice(i, 1); if (scene.scare === n) delete scene.scare; if (scene.beats) scene.beats = scene.beats.filter(b => b.line !== n || b === open); shift(scene, n + 1, -1); for (const x of scene.items) x.line = Math.min(x.line, scene.lines.length); open = null; changed(true); }, "", { disabled: scene.lines.length < 2, title: "Bỏ câu này", "aria-label": "Bỏ câu " + n })),
     text,
     story() && el("div", { className: "acts" }, acts.map(b => el("button", { type: "button", className: "act", "aria-expanded": open === b, onclick: () => { open = open === b ? null : b; draw(); } },
       el("span", { className: "dot", style: `background:${HEX[project.cast.find(c => c.name === b.who)?.shirt]}` }), el("span", {}, el("b", {}, b.who), " " + ACTIONS[b.do].toLowerCase() + (b.mood === "thuong" ? "" : ", " + FACES[b.mood].toLowerCase())), b.icon && drawing(b.icon, 20))),
-      project.cast.length > 0 && scene.beats.length < 16 && button("plus", "act add", () => { const last = scene.beats[scene.beats.length - 1]; open = { who: project.cast.find(c => !acts.some(b => b.who === c.name))?.name || project.cast[0].name, line: n, do: "dung", pos: last ? last.pos % 5 + 1 : 3, mood: "thuong", talk: false, icon: "" }; scene.beats.push(open); changed(true); }, "Hành động")),
+      project.cast.length > 0 && scene.beats.length < 16 && button("plus", "act add", () => { const last = scene.beats[scene.beats.length - 1]; open = { who: project.cast.find(c => !acts.some(b => b.who === c.name))?.name || project.cast[0].name, line: n, do: "dung", pos: last ? last.pos % 5 + 1 : 3, mood: "thuong", talk: false, icon: "" }; scene.beats.push(open); changed(true); }, "Hành động"), scareChip(scene, n)),
     acts.includes(open) && beatEditor(scene, open));
 }
 function beatEditor(scene, b) {
@@ -373,13 +373,40 @@ function inspector() {
   const scene = project.scenes[at], found = project.warnings[at] || [], most = story() ? 4 : 5;
   const pick = (label, options, k) => field(label, select(options, scene[k], e => { scene[k] = e.target.value; changed(); }));
   return el("aside", { className: "side", "aria-label": "Sửa cảnh" },
-    el("section", {}, el("h2", {}, `Cảnh ${at + 1}`), story() ? el("div", { className: "three" }, pick("Bối cảnh", PLACES, "place"), pick("Lúc", LIGHTS, "light"), pick("Thời tiết", WEATHERS, "weather"))
+    el("section", {}, el("h2", {}, `Cảnh ${at + 1}`), story() ? el("div", { className: "three" }, pick("Bối cảnh", PLACES, "place"), pick("Lúc", LIGHTS, "light"), pick("Thời tiết", WEATHERS, "weather"), project.music && tunePick(scene))
       : [el("div", { className: "two" }, pick("Kiểu hình", KINDS, "kind"), project.host !== "khong" && pick("Nét mặt nhân vật", MOODS, "mood")), el("div", {}, pictureButton(scene, "Hình của cảnh", "hình của cảnh"))]),
     el("section", {}, el("h3", {}, story() ? "Lời đọc và diễn xuất" : "Lời đọc"), el("p", { className: "warn numbers", hidden: !found.length }, `Số không thấy trong nội dung gốc: ${found.join(", ")}. Hãy kiểm tra lại.`), el("div", { className: "lines" }, scene.lines.map((_, i) => lineBox(scene, i)))),
     el("section", {}, el("h3", {}, story() ? "Khung chữ treo trên cảnh" : "Chữ trên hình"),
       el("input", { value: scene.heading, "aria-label": "Tiêu đề", placeholder: story() ? "Tiêu đề, để trống nếu không cần khung" : "Tiêu đề", oninput: e => { scene.heading = e.target.value; changed(); } }),
       scene.items.map(x => itemBox(scene, x)), (scene.items.length > 0 || scene.source) && el("input", { value: scene.source, "aria-label": "Nguồn", placeholder: "Nguồn số liệu, không bắt buộc", oninput: e => { scene.source = e.target.value; changed(); } }),
-      scene.items.length < most && el("div", {}, button("plus", "", () => { scene.items.push({ label: "Ý mới", value: null, suffix: "", note: "", icon: "", line: 1 }); changed(true); }, "Thêm ý"))), reviewBox());
+      scene.items.length < most && el("div", {}, button("plus", "", () => { scene.items.push({ label: "Ý mới", value: null, suffix: "", note: "", icon: "", line: 1 }); changed(true); }, "Thêm ý"))), moodBox(), reviewBox());
+}
+
+/* ---------- nhạc nền và giật mình ---------- */
+const TUNES = { u_am: "U ám", cang_thang: "Căng thẳng", buon: "Buồn", yen: "Yên bình", khong: "Không có nhạc" };
+function tunePick(scene) {
+  const hear = listen(async () => `/api/music/${scene.tune}.wav`, "", "Nghe mẫu nhạc này"), quiet = () => hear.hidden = !scene.tune || scene.tune === "khong";
+  const pick = select(TUNES, scene.tune, e => { scene.tune = e.target.value; quiet(); changed(); }, { "aria-label": "Nhạc nền của cảnh" }); quiet();
+  return el("div", { className: "tune" }, titled("Nhạc nền của cảnh", el("div", { className: "voice" }, pick, hear)));
+}
+function scareChip(scene, n) {
+  if (!project.scares) return null;
+  const on = scene.scare === n;
+  return el("button", { type: "button", className: on ? "act scare" : "act add", "aria-pressed": on, title: on ? "Bỏ chỗ giật mình này" : "Hồn ma lao ra ngay sau câu này. Mỗi cảnh có một chỗ.", onclick: () => { if (on) delete scene.scare; else scene.scare = n; changed(true); } }, icon(on ? "close" : "plus"), "Hồn ma lao ra");
+}
+function moodBox() {
+  if (!story()) return null;
+  const flip = (k, text) => el("label", { className: "check" }, el("input", { type: "checkbox", checked: project[k], onchange: e => { project[k] = e.target.checked; changed(true); } }), text);
+  const loud = el("span", { className: "hint percent" }, project.volume + "%"), volume = el("input", { type: "range", className: "seek", style: `--p:${project.volume}%`, min: 0, max: 100, step: 5, value: project.volume, "aria-label": "Âm lượng nhạc nền", oninput: () => { project.volume = +volume.value; volume.style.setProperty("--p", volume.value + "%"); loud.textContent = volume.value + "%"; changed(); } });
+  const marked = project.scenes.map((s, i) => [s.scare, i]).filter(([line]) => line);
+  return el("section", { className: "mood" }, el("h3", {}, "Nhạc nền và giật mình của cả video"), flip("music", "Có nhạc nền, tự nhỏ đi khi có lời đọc"), project.music && el("div", { className: "row" }, el("span", {}, "Âm lượng"), volume, loud),
+    flip("scares", "Có chỗ giật mình"), project.scares && (marked.length ? el("div", { className: "acts" }, marked.map(([line, i]) => el("button", { type: "button", className: "act", onclick: () => choose(i) }, `Cảnh ${i + 1}, sau câu ${line}`))) : el("p", { className: "hint" }, "Chưa có chỗ nào. Bấm Hồn ma lao ra dưới một câu, hoặc để AI chọn.")),
+    (project.music || project.scares) && el("div", {}, calm(working("again", "AI chọn nhạc và chỗ giật mình", async () => {
+      const id = project.id; if (marked.length && !await confirmed("Để AI chọn lại?", "Nhạc và chỗ giật mình đang có trong các cảnh sẽ được thay.", "Chọn lại")) return;
+      toast("AI đang đọc truyện, mất khoảng nửa phút."); await saved(); const got = await api(`/projects/${id}/mood`, "POST");
+      if (project?.id !== id || got.length !== project.scenes.length) return;
+      project.scenes.forEach((s, i) => { s.tune = got[i].tune; if (got[i].scare) s.scare = Math.min(got[i].scare, s.lines.length); else delete s.scare; }); toast(""); changed(true);
+    }))));
 }
 
 /* ---------- nhân vật ---------- */
