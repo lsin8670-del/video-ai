@@ -30,6 +30,7 @@ import render
 import shorts
 import stats
 import tiktok
+import tucat
 import voice
 import writer
 import youtube
@@ -180,7 +181,7 @@ def view(p):
     job = jobs.get(p["id"])
     videos = {f: v for f, v in p["videos"].items() if (DATA / p["id"] / f"{f}.mp4").exists()}
     return {**p, "videos": {f: {"seconds": v["seconds"], "made": v["made"], "stale": v["digest"] != digest(p)} for f, v in videos.items()},
-            "covers": p["covers"] if (DATA / p["id"] / "bia-1.jpg").exists() else [], "subs": fresh_subs(p), "job": job, "art": art.used(p["scenes"]), "warnings": [writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
+            "covers": p["covers"] if (DATA / p["id"] / "bia-1.jpg").exists() else [], "subs": fresh_subs(p), "shorts": auto_state(p), "job": job, "art": art.used(p["scenes"]), "warnings": [writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
 
 
 def job_of(pid):
@@ -439,6 +440,7 @@ def make(pid: str, body: Build):
             except Exception:  # video đã xong, thiếu ảnh bìa thì vẫn dùng được và có nút làm lại
                 logging.exception("Không làm được ảnh bìa cho %s", pid)
         bao.tell("xong", f"Đã làm xong video: {now['title'] or 'Video mới'}", pid)
+        auto_after(pid)
         if body.post:  # làm cả hai khổ thì đăng bản ngang, bản dọc có nút đăng riêng
             try:
                 publish(pid, formats[0], body.post, job)
@@ -1061,12 +1063,15 @@ def change_cut(cid, change):
 def view_cut(cid):
     job = job_of(cid)
     c = load_cut(cid)
-    return {**c, "channel": load(c["project"])["channel"] if c["project"] and (DATA / c["project"] / "project.json").exists() else "", "job": job,
+    p = load(c["project"]) if c["project"] and (DATA / c["project"] / "project.json").exists() else None
+    return {**c, "mark": film_mark(p) if p and c.get("auto") else "", "channel": p["channel"] if p else "", "job": job,
             "tiktok": [p["from"].split("/")[1] for p in tiktok_file()["posts"] if p["from"].startswith(cid + "/")]}
 
 
 def cut_source(c):
     path = DATA / c["project"] / "ngang.mp4" if c["project"] else CUTS / c["id"] / "nguon.mp4"
+    if c.get("auto") and not path.exists():  # video dài chỉ làm khổ dọc
+        path = path.with_name("doc.mp4")
     if not path.exists():
         raise shorts.ShortsError("Video gốc không còn trên máy chủ.")
     return path
@@ -1199,6 +1204,113 @@ def cut_file(cid: str, name: str, tai: bool = False):
     return FileResponse(path / f"{clip['id']}.mp4", filename=f"{title}.mp4" if tai else None)
 
 
+# ---------- tự cắt Shorts từ video do tool làm ----------
+STALE = "Video chưa có các thay đổi mới nhất. Bấm Làm video rồi cắt lại."
+
+
+class AutoCut(BaseModel):
+    on: bool
+
+
+def auto_on():
+    path = DATA / "tu-cat.json"
+    return path.exists() and json.loads(path.read_text())["on"]
+
+
+def auto_id(pid):
+    """Mỗi video có đúng một mục cắt tự động."""
+    return hashlib.sha256(f"tu-cat {pid}".encode()).hexdigest()[:12]
+
+
+def last_film(p):
+    """Lần làm video gần nhất, phụ đề là của lần này."""
+    if not (DATA / p["id"] / "phu-de.srt").exists():
+        return None
+    return max((v for f, v in p["videos"].items() if (DATA / p["id"] / f"{f}.mp4").exists()), key=lambda v: v["made"], default=None)
+
+
+def film_mark(p):
+    """Dấu của bản video hiện tại, đổi khi làm lại với kịch bản khác. Rỗng khi không biết là bản nào."""
+    film = last_film(p)
+    return hashlib.sha256((film["digest"] + (DATA / p["id"] / "phu-de.srt").read_text()).encode()).hexdigest()[:16] if film and film["digest"] else ""
+
+
+def auto_state(p):
+    cid = auto_id(p["id"])
+    job, film, mark = job_of(cid), last_film(p), film_mark(p)
+    c = load_cut(cid) if (CUTS / cid / "cat.json").exists() else {"clips": [], "auto": {"mark": "", "left": []}}
+    mine = [x for x in c["clips"] if x.get("mark")]
+    old = sum(bool(mark) and x["mark"] != mark for x in mine)
+    return {"can": bool(film) and film["seconds"] > tucat.LONG, "on": auto_on(), "cut": c.get("id", ""), "job": job, "clips": len(mine) - old, "old": old, "left": len(c["auto"]["left"]) if c["auto"]["mark"] == mark else 0}
+
+
+def auto_start(pid):
+    """Xếp việc tự cắt vào hàng chờ. Bản video này đã cắt đủ rồi thì thôi."""
+    p, cid = load(pid), auto_id(pid)
+    film = last_film(p)
+    if not film or film["seconds"] <= tucat.LONG:
+        raise HTTPException(422, "Chỉ tự cắt được video đã làm và dài hơn 3 phút.")
+    if film["digest"] != digest(p):
+        raise HTTPException(422, STALE)
+    with project_lock:
+        if jobs.get(cid, {}).get("state") == "running":
+            return
+        if not (CUTS / cid / "cat.json").exists():
+            (CUTS / cid).mkdir(parents=True, exist_ok=True)
+            store(CUTS / cid / "cat.json", {"id": cid, "created": time.time(), "url": "", "project": pid, "title": p["title"], "seconds": film["seconds"], "clips": [], "auto": {"mark": "", "left": []}})
+        now = auto_state(p)
+        if now["left"] or not now["clips"]:
+            start(cid, "cut", "Đang chờ tới lượt", lambda job: auto_work(cid, job))
+
+
+def auto_after(pid):
+    """Gọi ngay sau khi làm xong video. Có lỗi gì thì video vẫn nguyên."""
+    try:
+        if auto_on():
+            auto_start(pid)
+    except HTTPException:  # video ngắn, hoặc vừa sửa kịch bản trong lúc làm
+        pass
+    except Exception:
+        logging.exception("Không tự cắt Shorts được cho %s", pid)
+
+
+def auto_work(cid, job):
+    home, c = cut_folder(cid), load_cut(cid)
+    p = load(c["project"])
+    film, mark = last_film(p), film_mark(p)
+    if not mark or film["digest"] != digest(p):
+        raise shorts.ShortsError(STALE)
+    left = c["auto"]["left"] if c["auto"]["mark"] == mark else []
+    if not left:
+        job["message"] = "AI đang chọn đoạn hay"
+        said = shorts.cues((DATA / p["id"] / "phu-de.srt").read_text())
+        left = [{"id": secrets.token_hex(4), "posts": [], "mark": mark, **x} for x in tucat.pick(p, said, settings())]
+        change_cut(cid, lambda c: c.update(title=p["title"], seconds=film["seconds"], auto={"mark": mark, "left": left}))  # ghi trước khi vẽ, hỏng giữa chừng thì lần sau làm tiếp
+    for n, clip in enumerate(left):
+        text = f"Đang vẽ đoạn {n + 1}/{len(left)}"
+        job.update(progress=round(n / len(left), 3), message=text)
+        if not shorts.redraw(p, DATA / p["id"], clip, home / f"{clip['id']}.mp4", home / "ve", lambda x, m: job.update(progress=round((n + x) / len(left), 3), message=text)):
+            raise shorts.ShortsError(STALE)
+        change_cut(cid, lambda c: (c["clips"].append(clip), c["auto"]["left"].pop(0)))
+
+
+@app.get("/api/projects/{pid}/shorts")
+def read_auto(pid: str):
+    return auto_state(load(pid))
+
+
+@app.post("/api/projects/{pid}/shorts")
+def cut_auto(pid: str):
+    auto_start(pid)
+    return read_auto(pid)
+
+
+@app.put("/api/auto-cut")
+def set_auto(body: AutoCut):
+    store(DATA / "tu-cat.json", body.model_dump())
+    return body
+
+
 # ---------- TikTok, tách hẳn với YouTube ----------
 tiktok_lock = Lock()
 
@@ -1295,7 +1407,7 @@ def tiktok_export(body: Export):
         project = load(c["project"]) if c["project"] and (DATA / c["project"] / "project.json").exists() else None
         said, heard = DATA / (c["project"] or "-") / "phu-de.srt", CUTS / body.cut / "loi.json"
         every = shorts.cues(said.read_text()) if said.exists() else json.loads(heard.read_text()) if heard.exists() else []
-        lines = [text for a, b, text in every if b > clip["start"] and a < clip["end"]]
+        lines = clip.get("said") or [text for a, b, text in every if b > clip["start"] and a < clip["end"]]
     else:
         project = load(body.project)
         path, title, key, ready = folder(body.project) / f"{body.format}.mp4", project["title"], f"{body.project}/{body.format}", project["caption"]

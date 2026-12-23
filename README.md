@@ -57,6 +57,8 @@ Mở "YouTube" để nối từng Gmail và đặt chủ đề, ngôn ngữ, gi�
 
 Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, ghi phần cần cắt bằng mốc thời gian (`2:10 - 2:55`) hoặc tả bằng lời. Video do tool làm được vẽ lại theo khổ dọc. Video khác được đặt trên nền mờ hoặc phóng kín khung. Khi tả bằng lời, tool đọc phụ đề có sẵn hoặc nghe bằng Whisper (tải khoảng 480 MB ở lần đầu). Chỉ dùng video của bạn hoặc được phép dùng lại. YouTube đổi cách tải thì cập nhật `yt-dlp`.
 
+**Cắt Shorts tự động**: video do tool làm dài hơn 3 phút có mục này trong "Video và đăng". AI chọn 3-5 đoạn 20-55 giây từ kịch bản, đặt tiêu đề, ghi lý do rồi vẽ dọc. Các đoạn nằm trong "Cắt Shorts", bạn xem rồi tự đăng. Bật "Tự cắt mỗi khi làm xong" thì video nào làm xong cũng được cắt. Đổi kịch bản và làm lại video thì cắt lại được, đoạn cũ vẫn còn và được ghi là của bản trước.
+
 ## Đăng YouTube
 
 Bấm "Nối kênh" trong mục YouTube và làm theo các bước để tạo Client ID của Google (một lần), rồi nối kênh. Quyền đăng nằm trong `data/youtube.json`, chỉ tài khoản của bạn trên máy đọc được.
@@ -93,6 +95,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `youtube.py`: nối kênh và đăng video.
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `shorts.py`, `nghe.py`: tải video, tìm và cắt đoạn, nghe lời.
+- `tucat.py`: chọn đoạn hay trong video do tool làm để tự cắt Shorts.
 - `tiktok.py`: mô tả cho hàng chờ TikTok.
 - `bao.py`: gửi tin Telegram và nhắc giờ đăng TikTok.
 - `bia.py`, `bia.html`: nghĩ và vẽ ảnh bìa.
