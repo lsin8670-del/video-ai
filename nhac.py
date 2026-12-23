@@ -18,6 +18,7 @@ FADE = 3                  # giây hai tâm trạng chồng lên nhau
 QUIET, SHOW, REST = 0.8, 1.2, 0.2  # giây: lặng, hồn ma hiện, nghỉ trước câu sau
 PAUSE = QUIET + SHOW + REST
 HIT = 0.6                 # đỉnh của tiếng giật mình
+READY = False             # True thì video truyện mới có sẵn nhạc và giật mình
 
 
 # ---------- nhạc cụ ----------

@@ -89,7 +89,7 @@ Khi đăng có thể chọn **Hẹn giờ công khai**, YouTube tự mở video 
 
 ## Nhạc nền và giật mình
 
-Chỉ có ở kiểu người que. Video mới có sẵn cả hai, video cũ thì bật trong tab "Kịch bản".
+Chỉ có ở kiểu người que. Mặc định tắt, bật cho từng video trong tab "Kịch bản".
 
 - Nhạc do tool tự tổng hợp nên không vướng bản quyền. AI chọn u ám, căng thẳng, buồn hoặc yên bình cho từng cảnh, sửa được. Nhạc tự nhỏ đi khi có lời đọc.
 - Giật mình: phim lặng gần một giây rồi hồn ma lao ra kèm tiếng động lớn. AI chọn 2-4 chỗ, chuyển, bỏ hoặc thêm bằng nút **Hồn ma lao ra** dưới từng câu. Hình không chớp quá 3 lần mỗi giây.

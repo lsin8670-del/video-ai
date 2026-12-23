@@ -173,7 +173,7 @@ class Web(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.data = Path(tmp.name)
         script = {**{k: v for k, v in story([scene(), scene(), scene()]).items() if k in ("cast", "scenes", "title", "say")}, "description": "", "caption": "", "tags": []}
-        for p in (patch.multiple(app, DATA=self.data, CUTS=self.data / "cat", jobs={}), patch.object(writer, "write", side_effect=lambda *a: json.loads(json.dumps(script)))):
+        for p in (patch.object(nhac, "READY", True), patch.multiple(app, DATA=self.data, CUTS=self.data / "cat", jobs={}), patch.object(writer, "write", side_effect=lambda *a: json.loads(json.dumps(script)))):
             p.start(); self.addCleanup(p.stop)
         self.web = TestClient(app.app, base_url=f"http://127.0.0.1:{app.PORT}")
 
@@ -195,6 +195,11 @@ class Web(unittest.TestCase):
     def test_script_survives_when_ai_cannot_choose(self):
         p = self.make({"side_effect": writer.WriterError("hết lượt")})
         self.assertEqual(([s["tune"] for s in p["scenes"]], [s for s in p["scenes"] if "scare" in s]), (["u_am"] * 3, []))
+
+    def test_new_story_is_quiet_when_not_ready(self):
+        with patch.object(nhac, "READY", False):
+            p = self.make({"side_effect": AssertionError})
+        self.assertEqual((p["music"], p["scares"]), (False, False))
 
     def test_diagram_has_neither(self):
         p = self.make({"side_effect": AssertionError}, style="so_do")

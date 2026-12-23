@@ -371,7 +371,7 @@ def create(body: NewProject):
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "channel": body.channel, "lang": body.lang, "length": body.length,
          "theme": body.theme, "voice": voice.fit(body.voice, body.lang), "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
-         "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "music": body.style == "nguoi_que", "scares": body.style == "nguoi_que"}
+         "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "music": nhac.READY and body.style == "nguoi_que", "scares": nhac.READY and body.style == "nguoi_que"}
     p = add_project({**deepcopy(OLD), **p})
     compose(p["id"])
     return view(p)
