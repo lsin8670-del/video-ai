@@ -113,7 +113,7 @@ Chỉ có ở kiểu người que. Truyện mới có sẵn cả hai, tắt đư
 
 ## Cách đọc từng câu
 
-Chỉ có ở kiểu người que. Mặc định tắt, bật cho từng video trong tab "Kịch bản".
+Chỉ có ở kiểu người que. Truyện mới có sẵn, tắt được từng video trong tab "Kịch bản". Video cũ thì tự bật.
 
 AI chọn câu nào đọc thì thầm, run sợ, dồn dập, buồn hoặc chậm rãi, và chỗ ngưng trước cao trào. Phần lớn câu đọc bình thường. Đổi được dưới từng câu, bấm hình cái loa để nghe riêng câu đó. Bỏ chọn **Đọc có cảm xúc ở những câu đã chọn** thì cả video đọc bình thường.
 

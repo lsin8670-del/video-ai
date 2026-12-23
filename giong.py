@@ -20,7 +20,7 @@ HOWS = {
     "buon": {"speed": .9, "pitch": -.8, "loud": -2, "gap": 1.5},
     "cham": {"speed": .84, "pitch": 0, "loud": 0, "gap": 1.5},
 }
-READY = False                         # True thì truyện mới có sẵn cách đọc từng câu
+READY = True                          # True thì truyện mới có sẵn cách đọc từng câu
 REST = 0.7                            # giây ngưng trước câu cao trào, đủ ngắn để nhạc không dâng lên lấp mất
 MADE = "1"                            # đổi khi đổi cách xử lý, để các câu đã làm được làm lại
 RATE, WIDE, STEP = 24000, 480, 120    # thì thầm tính ở 24 kHz, khung 20 ms, bước 5 ms
