@@ -100,12 +100,12 @@ def probe(path):
     return float(d["format"]["duration"]), d["streams"][0]["width"], d["streams"][0]["height"]
 
 
-def fetch(url, folder, progress):
+def fetch(url, folder, progress, res=1080):
     """Tải video về folder/nguon.mp4, trả về tiêu đề."""
     if not public(url):
         raise ShortsError("Không mở được đường dẫn này. Hãy dán đường dẫn đầy đủ, bắt đầu bằng https://")
     cmd = [sys.executable, "-m", "yt_dlp", "--ignore-config", "--js-runtimes", "node", "--no-playlist", "--no-cache-dir", "--match-filters", "!is_live & duration<=?10800", "--max-filesize", "4G",
-           "-S", "res:1080,vcodec:h264,acodec:aac", "--merge-output-format", "mp4", "--remux-video", "mp4", "--write-info-json",
+           "-S", f"res:{res},vcodec:h264,acodec:aac", "--merge-output-format", "mp4", "--remux-video", "mp4", "--write-info-json",
            "--newline", "--progress-template", "download:@%(progress._percent_str)s", "-o", str(folder / "nguon.%(ext)s"), "--", url]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", cwd=folder)
     error = ""

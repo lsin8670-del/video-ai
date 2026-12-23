@@ -61,6 +61,12 @@ Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, g
 
 **Cắt Shorts tự động**: video do tool làm dài hơn 3 phút có mục này trong "Video và đăng". AI chọn 3-5 đoạn 20-55 giây từ kịch bản, đặt tiêu đề, ghi lý do rồi vẽ dọc. Các đoạn nằm trong "Cắt Shorts", bạn xem rồi tự đăng. Bật "Tự cắt mỗi khi làm xong" thì video nào làm xong cũng được cắt. Đổi kịch bản và làm lại video thì cắt lại được, đoạn cũ vẫn còn và được ghi là của bản trước.
 
+## Làm theo video mẫu
+
+Ở trang đầu bấm **Phân tích video mẫu**, dán đường dẫn hoặc chọn file video trên máy (tối đa 2 GB, 3 giờ). Trang nào chặn máy chủ tải thì tải bằng trình duyệt Cốc Cốc rồi chọn file. Máy tự đo chuyển cảnh, tốc độ nói, độ to và khoảng lặng, AI đọc lời và nhìn khoảng 20 khung hình, rồi tool viết bài phân tích bằng tiếng Việt có mốc thời gian. Xong thì xoá video mẫu, chỉ giữ lời, số đo và tối đa 8 khung hình nhỏ. AI trong Cài đặt không nhận ảnh thì bài chỉ dựa vào lời và âm thanh, trang có ghi rõ.
+
+**Làm video theo cách này** gợi ý 3 truyện mới, hoặc viết luôn. Truyện theo chủ đề kênh, chỉ giống mẫu ở thể loại, nhịp và cách kể. Tool so từng câu của kịch bản với lời mẫu (khác ngôn ngữ thì dịch rồi so) và viết lại câu nào quá giống. Tool không chép nhạc, giọng, hình của mẫu, và chỉ vẽ được hai kiểu video ở trên.
+
 ## Đăng YouTube
 
 Bấm "Nối kênh" trong mục YouTube và làm theo các bước để tạo Client ID của Google (một lần), rồi nối kênh. Quyền đăng nằm trong `data/youtube.json`, chỉ tài khoản của bạn trên máy đọc được.
@@ -125,6 +131,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `youtube.py`: nối kênh và đăng video.
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
 - `shorts.py`, `nghe.py`: tải video, tìm và cắt đoạn, nghe lời.
+- `mau.py`: đo và phân tích video mẫu, nghĩ truyện mới, so câu chữ với mẫu.
 - `tucat.py`: chọn đoạn hay trong video do tool làm để tự cắt Shorts.
 - `tiktok.py`: mô tả cho hàng chờ TikTok.
 - `bao.py`: gửi tin Telegram và nhắc giờ đăng TikTok.

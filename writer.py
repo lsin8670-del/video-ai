@@ -214,19 +214,22 @@ def _limit(said):
 
 
 def _claude(system, content, model, schema=SCHEMA):
+    """content là chữ, hoặc danh sách chữ và ảnh theo kiểu của Anthropic."""
+    mixed = isinstance(content, list)
+    form, sent = (["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n") if mixed else (["--output-format", "json"], content)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC", "POSSE"))}
     with tempfile.TemporaryDirectory() as cwd:
         try:
             r = subprocess.run(
                 ["claude", "-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
-                 "--output-format", "json", "--json-schema", json.dumps(schema), "--system-prompt", system, "--model", model],
-                input=content, capture_output=True, text=True, timeout=300, cwd=cwd, env=env)
+                 *form, "--json-schema", json.dumps(schema), "--system-prompt", system, "--model", model],
+                input=sent, capture_output=True, text=True, timeout=600 if mixed else 300, cwd=cwd, env=env)
         except FileNotFoundError:
             raise WriterError("Máy chưa cài Claude Code. Vào Cài đặt để nhập endpoint và API key.")
         except subprocess.TimeoutExpired:
             raise WriterError("AI trả lời quá lâu. Hãy thử lại hoặc rút ngắn nội dung.")
     try:
-        out = json.loads(r.stdout)
+        out = json.loads(r.stdout.strip().rpartition("\n")[2] if mixed else r.stdout)
     except ValueError:
         raise WriterError("Claude Code không trả kết quả: " + (r.stderr or r.stdout).strip()[:300])
     if out.get("is_error"):

@@ -19,6 +19,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 
 import art
 import bao
@@ -27,6 +29,7 @@ import binhluan
 import giong
 import goiy
 import lich
+import mau
 import nhac
 import phude
 import render
@@ -351,7 +354,8 @@ def compose(pid):
     def work(job):
         p = load(pid)
         script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"],
-                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], topic_of(p))
+                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], topic_of(p) + manner_of(p))
+        unlike_sample(p, script, job)
         set_mood(p, script, job)
         set_reads(p, script, job)
         change_project(pid, lambda now: now.update(script))
@@ -1650,6 +1654,256 @@ def cut_auto(pid: str):
 def set_auto(body: AutoCut):
     store(DATA / "tu-cat.json", body.model_dump())
     return body
+
+
+# ---------- phân tích video mẫu ----------
+SAMPLES, samples_lock, uploading = DATA / "mau", Lock(), set()
+
+
+class NewSample(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+class LikeSample(BaseModel):
+    """Làm video theo cách của mẫu. go là viết luôn truyện đầu tiên, không chờ chọn."""
+    platform: Platform = "youtube"
+    channel: str = Field("", max_length=100)
+    style: Style = "nguoi_que"
+    lang: Lang = "en"
+    length: Length = "vua"
+    formats: Formats = ["ngang"]
+    voice: str = Field("", max_length=60)
+    wish: str = Field("", max_length=1000)
+    go: bool = False
+
+
+def sample_folder(mid):
+    if not re.fullmatch(r"[0-9a-f]{12}", mid) or not (SAMPLES / mid / "mau.json").exists():
+        raise HTTPException(404, "Không tìm thấy bài phân tích này.")
+    return SAMPLES / mid
+
+
+def load_sample(mid):
+    return json.loads((sample_folder(mid) / "mau.json").read_text())
+
+
+def change_sample(mid, change):
+    with samples_lock:
+        s = load_sample(mid)
+        change(s)
+        store(SAMPLES / mid / "mau.json", s)
+    return s
+
+
+def sweep_samples():
+    """Xoá file mẫu còn sót khi tool bị tắt giữa chừng hoặc tải lên dở dang."""
+    for home in SAMPLES.glob("*"):
+        if home.name in uploading or jobs.get(home.name, {}).get("state") == "running":
+            continue
+        if (home / "mau.json").exists():
+            mau.forget(home)
+        else:
+            shutil.rmtree(home, ignore_errors=True)
+
+
+def view_sample(mid):
+    job = job_of(mid)
+    s = load_sample(mid)
+    out = {k: s[k] for k in ("id", "title", "url", "created", "seconds", "report", "stories", "ask")} | {"job": job, "so": s["so"], "shots": s["shots"] if s["report"] else [], "again": bool(s["url"] or s["so"])}
+    if s["report"]:
+        out |= {"limits": mau.limits(s["report"], s["so"], s["seconds"]), "suggest": mau.suggest(s["report"], s["seconds"], s["width"], s["height"])}
+    out["stories"] = [{**x, "made": x["made"] if x["made"] and (DATA / x["made"] / "project.json").exists() else ""} for x in s["stories"]]
+    return out
+
+
+def enough_room(more=0):
+    SAMPLES.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(SAMPLES).free < mau.ROOM + more:
+        raise HTTPException(507, "Ổ đĩa của máy chủ sắp đầy nên chưa nhận thêm video được. Hãy xoá bớt video cũ.")
+
+
+def add_sample(mid, title, url):
+    (SAMPLES / mid).mkdir(parents=True, exist_ok=True)
+    store(SAMPLES / mid / "mau.json", {"id": mid, "created": time.time(), "title": title, "url": url, "seconds": 0, "width": 0, "height": 0, "so": None, "shots": [], "report": None, "stories": [], "ask": None})
+
+
+def sample_work(mid, job):
+    home, s = sample_folder(mid), load_sample(mid)
+    step = lambda text: job.update(progress=0, message=text) or (lambda x: job.update(progress=round(x, 3), message=text))
+    if not s["so"]:
+        try:
+            if s["url"]:
+                try:
+                    title = shorts.fetch(s["url"], home, step("Đang tải video"), res=720)
+                except shorts.ShortsError as e:
+                    raise shorts.ShortsError(f"{e} Bạn có thể mở trang đó bằng Cốc Cốc, tải video về máy rồi chọn file ở mục Video mẫu.")
+                s = change_sample(mid, lambda s: s.update(title=title or s["url"]))
+            source = mau.source(home)
+            if not source:
+                raise shorts.ShortsError("File đã tải lên không còn trên máy chủ. Hãy chọn lại file đó ở mục Video mẫu.")
+            length, width, height = mau.check(source)
+            change_sample(mid, lambda s: s.update(seconds=round(length, 1), width=width, height=height))
+            so, said, shots = mau.measure(source, home, s["url"], length, step)
+        finally:
+            mau.forget(home)
+        store(home / "loi.json", said)
+        s = change_sample(mid, lambda s: s.update(so=so, shots=[{"n": n, "at": at} for n, at in enumerate(shots, 1)]))
+    step("AI đang xem và phân tích")
+    said, shots = json.loads((home / "loi.json").read_text()), [x["at"] for x in s["shots"]]
+    got = mau.report(home, s["title"], said, s["so"], shots, s["seconds"], settings())
+    kept = mau.keep_few(home, len(shots))
+    change_sample(mid, lambda s: s.update(report=got, shots=[x for x in s["shots"] if x["n"] in kept]))
+
+
+@app.get("/api/mau")
+def samples():
+    sweep_samples()
+    items = [load_sample(f.parent.name) for f in SAMPLES.glob("*/mau.json")]
+    return [{**{k: s[k] for k in ("id", "title", "created", "seconds")}, "done": bool(s["report"]), "running": jobs.get(s["id"], {}).get("state") == "running"} for s in sorted(items, key=lambda s: -s["created"])]
+
+
+@app.post("/api/mau")
+def new_sample(body: NewSample):
+    url = body.url.strip()
+    if not shorts.public(url):
+        raise HTTPException(422, "Không mở được đường dẫn này. Hãy dán đường dẫn đầy đủ, bắt đầu bằng https://")
+    enough_room()
+    mid = secrets.token_hex(6)
+    add_sample(mid, url, url)
+    start(mid, "sample", "Đang chờ tới lượt", lambda job: sample_work(mid, job))
+    return view_sample(mid)
+
+
+@app.put("/api/mau/file")
+async def upload_sample(request: Request, ten: str = ""):
+    """Nhận file video và ghi thẳng xuống đĩa, không giữ trong bộ nhớ."""
+    too_big = HTTPException(413, "File lớn hơn 2 GB. Hãy tải bản có độ phân giải thấp hơn, 720p là đủ để phân tích.")
+    size = request.headers.get("content-length", "")
+    if size.isdigit() and int(size) > mau.BIGGEST:
+        raise too_big
+    if uploading:
+        raise HTTPException(409, "Đang nhận một file khác. Hãy chờ file đó tải lên xong.")
+    mid = secrets.token_hex(6)
+    uploading.add(mid)
+    home, got, ready = SAMPLES / mid, 0, False
+    try:
+        enough_room(int(size) if size.isdigit() else mau.BIGGEST)
+        home.mkdir(parents=True)
+        with open(home / "nguon.mp4", "wb") as f:
+            async for block in request.stream():
+                got += len(block)
+                if got > mau.BIGGEST:
+                    raise too_big
+                await run_in_threadpool(f.write, block)
+        if size.isdigit() and got != int(size):
+            raise HTTPException(400, "File tải lên chưa đủ. Hãy thử lại.")
+        try:
+            await run_in_threadpool(mau.check, home / "nguon.mp4")
+        except shorts.ShortsError as e:
+            raise HTTPException(422, str(e))
+        add_sample(mid, writer.text(Path(ten).stem, 200) or "Video tải lên", "")
+        start(mid, "sample", "Đang chờ tới lượt", lambda job: sample_work(mid, job))
+        ready = True
+        return view_sample(mid)
+    except ClientDisconnect:  # người dùng bấm dừng hoặc đóng trang
+        return Response(status_code=400)
+    finally:
+        uploading.discard(mid)
+        if not ready:
+            shutil.rmtree(home, ignore_errors=True)
+
+
+@app.get("/api/mau/{mid}")
+def read_sample(mid: str):
+    return view_sample(mid)
+
+
+@app.delete("/api/mau/{mid}")
+def remove_sample(mid: str):
+    busy(mid)
+    shutil.rmtree(sample_folder(mid))
+    jobs.pop(mid, None)
+    return {}
+
+
+@app.post("/api/mau/{mid}/lai")
+def analyse_again(mid: str):
+    """Chạy tiếp từ chỗ hỏng. Đã đo xong thì chỉ gọi lại AI."""
+    s = load_sample(mid)
+    if s["report"]:
+        return view_sample(mid)
+    if not s["so"]:
+        enough_room()
+    start(mid, "sample", "Đang chờ tới lượt", lambda job: sample_work(mid, job))
+    return view_sample(mid)
+
+
+@app.get("/api/mau/{mid}/khung-{n}.jpg")
+def sample_shot(mid: str, n: int):
+    path = sample_folder(mid) / f"khung-{n}.jpg"
+    if not path.exists():
+        raise HTTPException(404, "Không có khung hình này.")
+    return FileResponse(path)
+
+
+@app.post("/api/mau/{mid}/truyen")
+def sample_stories(mid: str, body: LikeSample):
+    s = load_sample(mid)
+    if not s["report"]:
+        raise HTTPException(422, "Chưa phân tích xong video mẫu này.")
+    if body.platform == "shorts" and body.length not in ("ngan", "vua"):
+        raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
+    if body.channel:
+        one_of(tiktok_file()["accounts"], body.channel) if body.platform == "tiktok" else channel_of(body.channel)
+
+    def work(job):
+        job.update(progress=0, message="AI đang nghĩ truyện mới")
+        want = body.model_dump(exclude={"go"}) | {"wish": body.wish.strip()}
+        known = [p["title"] for p in every_project() if p["channel"] == body.channel and p["title"]] + [x["title"] for x in ideas_file().get(body.channel, [])]
+        topic = topic_of({"platform": body.platform, "channel": body.channel, "series": ""})
+        found = mau.stories(s["report"], s["so"], {**s, "said": json.loads((sample_folder(mid) / "loi.json").read_text())}, {**want, "topic": topic}, known, want["wish"], settings())
+        found = [{"id": secrets.token_hex(4), **x, "made": ""} for x in found]
+        change_sample(mid, lambda s: s.update(ask=want, stories=found))
+        if body.go:
+            job["made"] = make_like(mid, found[0]["id"])["id"]
+    start(mid, "stories", "Đang chờ tới lượt", work)
+    return view_sample(mid)
+
+
+def make_like(mid, sid):
+    """Video mới từ truyện đã chọn. Lời của mẫu đi cùng để lần viết lại nào cũng so được câu chữ."""
+    s = load_sample(mid)
+    story = next((x for x in s["stories"] if x["id"] == sid), None)
+    if not story:
+        raise HTTPException(404, "Không tìm thấy truyện này. Hãy tải lại trang.")
+    ask, r = s["ask"], s["report"]
+    plan = youtube_file()["plans"].get(ask["channel"], {}) if ask["platform"] != "tiktok" else {}
+    body = NewProject(content=f"{story['title']}\n\n{story['plot']}", tone=r["tone"], voice=voice.fit(ask["voice"] or plan.get("voice") or voice.DEFAULT, ask["lang"]), **{k: ask[k] for k in ("channel", "platform", "style", "lang", "length", "formats")})
+    p = add_project({**deepcopy(OLD), **body.model_dump(), "id": secrets.token_hex(6), "created": time.time(), "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {},
+                     "mau": {"id": mid, "wish": ask["wish"], "manner": mau.manner(r, s["so"], s["seconds"])}})
+    store(DATA / p["id"] / "mau.json", {"said": json.loads((sample_folder(mid) / "loi.json").read_text()), "names": r["names"], "lang": r["lang"], "title": s["title"]})
+    change_sample(mid, lambda s: next(x for x in s["stories"] if x["id"] == sid).update(made=p["id"]))
+    compose(p["id"])
+    return p
+
+
+@app.post("/api/mau/{mid}/truyen/{sid}")
+def make_from_sample(mid: str, sid: str):
+    return view(make_like(mid, sid))
+
+
+def manner_of(p):
+    """Cách kể học từ video mẫu, rỗng khi video không làm theo mẫu nào."""
+    like = p.get("mau")
+    return like["manner"] + (f"\n- Người làm video muốn: {like['wish']}" if like["wish"] else "") if like else ""
+
+
+def unlike_sample(p, script, job):
+    """Không để câu nào của kịch bản giống lời video mẫu."""
+    if p.get("mau"):
+        sample = json.loads((DATA / p["id"] / "mau.json").read_text())
+        script["mau"] = {**p["mau"], "so": mau.unlike(script, sample, p["lang"], settings(), lambda x, m: job.update(progress=round(x, 3), message=m), p["mau"]["wish"])}
+    return script
 
 
 # ---------- TikTok, tách hẳn với YouTube ----------
