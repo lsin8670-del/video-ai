@@ -134,7 +134,7 @@ function voicePick(lang, value, onchange, label, none) {
   return el("div", { className: "voice" }, pick, listen(async () => `/api/voices/${encodeURIComponent(pick.value || project.voice)}.wav`, "", "Nghe mẫu giọng này"));
 }
 
-const tubeTabs = here => el("nav", { className: "sub", "aria-label": "YouTube" }, [["kenh", "Kênh"], ["y-tuong", "Ý tưởng"], ["thong-ke", "Thống kê"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v)));
+const tubeTabs = here => el("nav", { className: "sub", "aria-label": "YouTube" }, [["kenh", "Kênh"], ["y-tuong", "Ý tưởng"], ["binh-luan", "Bình luận"], ["thong-ke", "Thống kê"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v)));
 
 const waitingNow = () => tiktok.posts.filter(p => !p.posted && p.due && p.due * 1000 <= Date.now()).length;
 
@@ -629,6 +629,41 @@ function ownIdea(path, draw) {
       const list = await api(path, "POST", { title: title.value.trim(), plot: plot.value.trim() }); close(); draw(list); }))]; });
 }
 
+/* ---------- bình luận ---------- */
+async function commentsPage() {
+  document.title = "Bình luận - Xưởng video"; tube = await api("/youtube");
+  const c = channelOf(localStorage.thinking) || tube.channels[0], frame = (...kids) => { app.className = ""; app.replaceChildren(topBar("kenh"), el("main", { className: "home stats" }, tubeTabs("binh-luan"), ...kids)); };
+  if (!c) { frame(el("h1", {}, "Bình luận"), el("p", { className: "empty" }, "Chưa nối kênh nào. Vào ", el("a", { href: "#kenh" }, "Kênh"), " để nối.")); return; }
+  const path = "/comments/" + encodeURIComponent(c.id), here = () => location.hash === "#binh-luan" && (channelOf(localStorage.thinking) || tube.channels[0])?.id === c.id;
+  const section = (title, ...kids) => el("section", { className: "card stack" }, el("h2", {}, title), ...kids), day = t => new Date(t).toLocaleDateString("vi-VN");
+  const said = q => el("div", {}, el("p", { className: "source" }, `"${q.text}"`), q.vi && el("p", { className: "hint" }, "Dịch: " + q.vi));
+  const theme = t => el("article", {}, el("p", {}, el("b", {}, t.name)), el("p", { className: "hint" }, `${whole(t.people)} người nói${t.comments > t.people ? ` trong ${whole(t.comments)} bình luận` : ""}${t.likes ? `, ${whole(t.likes)} lượt thích` : ""}`), said(t.quotes[0]),
+    t.quotes.length > 1 && el("details", {}, el("summary", {}, `Thêm ${t.quotes.length - 1} câu`), el("div", { className: "stack" }, t.quotes.slice(1).map(said))));
+  const themes = (title, list, alone, none) => section(title, list.length ? el("div", { className: "advice points" }, list.map(theme)) : el("p", { className: "hint" }, alone ? "Chưa có ý nào từ hai người trở lên." : none), alone > 0 && el("p", { className: "hint" }, `Không kể ${whole(alone)} ý chỉ có một người nói.`));
+  const because = x => el("p", { className: "hint" }, `Từ ý "${x.wish}", ${whole(x.people)} người nói`);
+  const result = r => { const left = [[r.spam, "quảng cáo hoặc chữ vô nghĩa"], [r.twice, "câu một người gửi lặp lại"], [r.own, "câu của chính kênh"]].filter(x => x[0]).map(([n, what]) => `${whole(n)} ${what}`); return [
+    r.few && el("p", { className: "warn" }, `Mới có ${whole(r.people)} người bình luận nên chưa thể nói là số đông. Hãy xem đây là ý kiến riêng của từng người.`),
+    el("div", { className: "halves" }, section("Cảm nhận chung", el("p", { className: "hint" }, `Tính trên ${whole(r.people)} người, mỗi người một lần dù bình luận nhiều.`), meters([["Khen", r.moods.khen], ["Chê", r.moods.che], ["Khen lẫn chê", r.moods.lan_lon], ["Trung tính", r.moods.thuong]], BLUE)),
+      section("Đã đọc những gì", el("p", {}, `${whole(r.used)} bình luận từ ${day(r.since)} tới ${day(r.at * 1000)}.`), el("p", { className: "hint" }, [left.length > 0 && `Không tính ${left.join(", ")}.`, r.missed > 0 && `Còn ${whole(r.missed)} trả lời chưa đọc vì YouTube chỉ gửi kèm tối đa 5 trả lời cho mỗi bình luận.`, r.more && "Kênh có nhiều bình luận nên chỉ đọc phần mới nhất.", `Tốn ${whole(r.units)} trong 10.000 đơn vị Google cho mỗi ngày.`].filter(Boolean).join(" ")))),
+    el("div", { className: "goals" }, themes("Người xem thích", r.khen, r.alone.khen, "Chưa ai khen điều gì cụ thể."), themes("Người xem chê", r.che, r.alone.che, "Chưa ai chê điều gì cụ thể."), themes("Người xem muốn xem", r.mong, r.alone.mong, "Chưa ai nói muốn xem gì.")),
+    el("section", {}, el("h2", {}, "Nội dung nên làm tiếp"), r.ideas.length ? el("div", { className: "accounts wishes" }, r.ideas.map(x => el("article", { className: "card channel" }, el("h2", {}, x.title), el("p", {}, x.hook), because(x), el("details", {}, el("summary", {}, "Cốt truyện"), el("p", { className: "source" }, x.plot)),
+      el("div", { className: "row" }, x.kept ? el("p", {}, "Đã có trong ", el("a", { href: "#y-tuong" }, "Ý tưởng")) : calm(working("plus", "Thêm vào Ý tưởng", async () => draw(await api(`${path}/ideas/${x.id}`, "POST")))))))) : el("p", { className: "hint" }, "Chưa đủ người nói cùng một ý để gợi ý nội dung mới.")),
+    r.fixes.length > 0 && section("Nên làm khác đi ở video tới", el("div", { className: "advice" }, r.fixes.map(x => el("article", {}, el("p", {}, x.text), because(x)))))]; };
+  const draw = got => {
+    if (!here()) return;
+    clearTimeout(poll);
+    const { last, job } = got, busy = job?.state === "running", go = working("again", last ? "Phân tích lại" : "Phân tích bình luận", async () => draw(await api(path, "POST"))); go.disabled = busy || !c.more;
+    frame(el("div", { className: "row heads" }, el("h1", { className: "grow" }, "Bình luận"), tube.channels.length > 1 && select(Object.fromEntries(tube.channels.map(x => [x.id, x.title])), c.id, e => { localStorage.thinking = e.target.value; commentsPage().catch(x => toast(x.message)); }, { "aria-label": "Kênh" }), go),
+      c.more ? el("p", { className: "hint" }, last ? `Phân tích lúc ${new Date(last.at * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}. Tool chỉ đọc, không trả lời hay xoá bình luận nào.` : "AI đọc bình luận trên mọi video của kênh, tìm điều nhiều người thích, chê, muốn xem rồi gợi ý nội dung mới. Tool chỉ đọc, không trả lời hay xoá bình luận nào.")
+        : el("div", { className: "card notice" }, el("div", { className: "grow" }, el("b", {}, c.title), el("p", { className: "hint" }, "Kênh này nối từ trước nên chưa cho đọc bình luận. Nối lại một lần và đánh dấu đủ các quyền Google hỏi.")), button("tube", "main", reconnect(c), "Nối lại")),
+      busy && el("div", { className: "card stack", role: "status" }, el("p", {}, job.message + (job.progress ? "" : "...")), el("div", { className: "meter" + (job.progress ? "" : " idle") }, el("i", { style: job.progress ? `width:${job.progress * 100}%` : "" })), el("p", { className: "hint" }, "Vài trăm bình luận mất vài phút. Bạn có thể sang mục khác rồi quay lại.")),
+      job?.state === "failed" && el("p", { className: "warn", role: "alert" }, job.message),
+      last ? result(last) : !busy && c.more && job?.state !== "failed" && el("p", { className: "empty" }, "Chưa phân tích lần nào."));
+    if (busy) poll = setTimeout(async function again() { try { const next = await api(path); if (!here()) return; if (next.job?.state !== "running") { draw(next); return; } const line = document.querySelector("[role=status] p"), bar = document.querySelector(".stats .meter"); if (line && bar) { line.textContent = next.job.message; bar.classList.toggle("idle", !next.job.progress); bar.firstChild.style.width = next.job.progress ? next.job.progress * 100 + "%" : ""; } } catch (e) { toast(e.message); } if (here()) poll = setTimeout(again, 1500); }, 1500);
+  };
+  draw(await api(path));
+}
+
 /* ---------- người xem ở lại tới đâu ---------- */
 async function openRetention(v) {
   const got = await api(`/stats/${encodeURIComponent(v.cid)}/${encodeURIComponent(v.id)}`);
@@ -817,6 +852,7 @@ async function route() {
     nearby.disconnect();
     if (!id) { project = undefined; await home(); return; }
     if (id === "thong-ke") { project = undefined; await statsPage(); return; }
+    if (id === "binh-luan") { project = undefined; await commentsPage(); return; }
     if (id === "y-tuong") { project = undefined; await ideasPage(); return; }
     if (id === "tiktok") { project = undefined; await tiktokPage(); return; }
     if (id === "kenh") { project = undefined; await channelsPage(); return; }

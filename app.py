@@ -22,6 +22,7 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 import art
 import bia
+import binhluan
 import goiy
 import phude
 import render
@@ -958,6 +959,58 @@ def video_retention(cid: str, video: str):
         for d in got["drops"]:
             d["line"] = next((text for a, b, text in lines if b >= d["at"]), "")
     return got
+
+
+# ---------- bình luận của từng kênh ----------
+comments_lock = Lock()
+
+
+def comments_file():
+    path = DATA / "binh-luan.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def read_comments(cid):
+    client, channel, plan = youtube_file()["client"], channel_of(cid), Plan(**youtube_file()["plans"].get(cid, {})).model_dump()
+    known = [x["title"] for x in ideas_file().get(cid, [])] + [p["title"] for p in every_project() if p["channel"] == cid and p["title"]]
+    return client, channel, plan, known
+
+
+def comments_work(cid, job):
+    got = binhluan.analyse(*read_comments(cid), settings(), lambda x, text: job.update(progress=round(x, 3), message=text))
+    got["ideas"] = [{"id": secrets.token_hex(4), **x} for x in got["ideas"]]
+    with comments_lock:
+        store(DATA / "binh-luan.json", {**comments_file(), cid: got})
+
+
+@app.get("/api/comments/{cid}")
+def comments_of(cid: str):
+    channel_of(cid)
+    job, last, kept = job_of("binh-luan " + cid), comments_file().get(cid), {x["id"] for x in ideas_of(cid)}
+    return {"last": last and {**last, "ideas": [{**x, "kept": x["id"] in kept} for x in last["ideas"]]}, "job": job}
+
+
+@app.post("/api/comments/{cid}")
+def analyse_comments(cid: str):
+    channel_of(cid)
+    if (job_of("binh-luan " + cid) or {}).get("state") != "running":
+        start("binh-luan " + cid, "comments", "Đang chờ tới lượt", lambda job: comments_work(cid, job))
+    return comments_of(cid)
+
+
+@app.post("/api/comments/{cid}/ideas/{iid}")
+def keep_comment_idea(cid: str, iid: str):
+    """Cho ý tưởng rút từ bình luận vào kho ý tưởng của kênh."""
+    channel_of(cid)
+    x = next((x for x in comments_file().get(cid, {}).get("ideas", []) if x["id"] == iid), None)
+    if not x:
+        raise HTTPException(404, "Không tìm thấy ý tưởng này. Hãy tải lại trang.")
+
+    def add(items):
+        if not any(i["id"] == iid and not i["dropped"] for i in items):
+            items[:] = [i for i in items if i["id"] != iid] + [{"id": iid, "title": x["title"], "hook": x["hook"], "plot": x["plot"], "made": "", "dropped": False, "at": time.time()}]
+    change_ideas(cid, add)
+    return comments_of(cid)
 
 
 # ---------- cắt Shorts ----------
