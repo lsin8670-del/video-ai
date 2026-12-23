@@ -1,5 +1,6 @@
 """Số liệu xem và doanh thu của từng kênh, lấy từ YouTube Data API và YouTube Analytics API."""
 import json
+import re
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -107,3 +108,23 @@ def channel(client, c, days, fresh=False):
 def channels(client, items, days, fresh=False):
     with ThreadPoolExecutor(4) as pool:
         return list(pool.map(lambda c: channel(client, c, days, fresh), items))
+
+def retention(client, c, video):
+    """Tỷ lệ người còn xem ở từng phần trăm của video và ba chỗ mất nhiều người nhất."""
+    if youtube.STATS[0] not in c.get("scope", ""):
+        raise youtube.YouTubeError("Kênh này chưa cho quyền xem số liệu. Hãy nối lại kênh.")
+    token = youtube._token({"client_id": client["id"], "client_secret": client["secret"], "refresh_token": c["token"], "grant_type": "refresh_token"}, "đọc thống kê")["access_token"]
+    items = _get(DATA + "videos", token, {"part": "contentDetails", "id": video}, "đọc video").get("items") or []
+    if not items:
+        raise youtube.YouTubeError("Không tìm thấy video này trên kênh.")
+    d, h, m, s = (int(x or 0) for x in re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", items[0]["contentDetails"]["duration"]).groups())
+    length = d * 86400 + h * 3600 + m * 60 + s
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
+    rows = _report(token, date(2005, 2, 14), today, "audienceWatchRatio", dimensions="elapsedVideoTimeRatio", filters="video==" + video) or []
+    points = [{"at": round(r["elapsedVideoTimeRatio"] * length, 1), "left": round(r["audienceWatchRatio"] * 100, 1)} for r in sorted(rows, key=lambda r: r["elapsedVideoTimeRatio"])]
+    falls = sorted(({"at": b["at"], "lost": round(a["left"] - b["left"], 1)} for a, b in zip(points, points[1:])), key=lambda x: -x["lost"])
+    drops = []
+    for x in falls:  # ba chỗ cách nhau, không lấy ba điểm liền nhau của cùng một dốc
+        if len(drops) < 3 and x["lost"] >= 1 and all(abs(x["at"] - y["at"]) > length * .05 for y in drops):
+            drops.append(x)
+    return {"length": length, "points": points, "drops": sorted(drops, key=lambda x: x["at"])}

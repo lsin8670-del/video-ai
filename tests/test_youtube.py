@@ -70,7 +70,7 @@ class YouTube(unittest.TestCase):
         ask, page = self.connect()
         self.assertEqual((ask["login_hint"], ask["code_challenge_method"], page.status_code), ("a@gmail.com", "S256", 200))
         self.assertIn("Kênh &lt;thử&gt;", page.text)
-        self.assertEqual(self.web.get("/api/youtube").json(), {"ready": True, "back": "http://127.0.0.1:8765/youtube/xong", "channels": [{"id": "UC1", "title": "Kênh <thử>", "plan": app.Plan(email="a@gmail.com").model_dump()}]})
+        self.assertEqual(self.web.get("/api/youtube").json(), {"ready": True, "back": "http://127.0.0.1:8765/youtube/xong", "channels": [{"id": "UC1", "title": "Kênh <thử>", "plan": app.Plan(email="a@gmail.com").model_dump(), "more": False}]})
         self.assertEqual((self.data / "youtube.json").stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.web.get("/youtube/xong", params={"state": ask["state"], "code": "ma"}).status_code, 400)  # dùng lại
         self.assertEqual(self.web.delete("/api/youtube/UC1").json()["channels"], [])

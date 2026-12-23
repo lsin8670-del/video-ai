@@ -20,6 +20,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field
 
 import art
+import bia
+import goiy
+import phude
 import render
 import shorts
 import stats
@@ -35,7 +38,7 @@ PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", URL.split("://")[-1]}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": ""}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 
 
@@ -164,7 +167,7 @@ def view(p):
     job = jobs.get(p["id"])
     videos = {f: v for f, v in p["videos"].items() if (DATA / p["id"] / f"{f}.mp4").exists()}
     return {**p, "videos": {f: {"seconds": v["seconds"], "made": v["made"], "stale": v["digest"] != digest(p)} for f, v in videos.items()},
-            "job": job, "art": art.used(p["scenes"]), "warnings": [writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
+            "covers": p["covers"] if (DATA / p["id"] / "bia-1.jpg").exists() else [], "subs": fresh_subs(p), "job": job, "art": art.used(p["scenes"]), "warnings": [writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
 
 
 def job_of(pid):
@@ -205,6 +208,7 @@ Formats = Annotated[list[Literal["ngang", "doc"]], Field(min_length=1, max_lengt
 Host = Literal["nu", "nam", "khong"]
 Lang, Length = Literal["vi", "en"], Literal["ngan", "vua", "dai", "p10", "p20"]
 Style, Tone = Literal["so_do", "nguoi_que"], Literal["gan_gui", "tin_tuc", "ke_chuyen"]
+SubLang = Literal[tuple(phude.LANGS)]
 
 
 class NewProject(BaseModel):
@@ -231,6 +235,8 @@ class Edit(BaseModel):
     title: str = ""
     description: str = ""
     tags: list[str] = []
+    series: str = Field("", max_length=60)
+    episode: int = Field(0, ge=0, le=9999)
     say: list[dict] = []
     cast: list[dict] = []
     scenes: list[dict] = Field(min_length=1)
@@ -241,6 +247,7 @@ class Post(BaseModel):
     channel: str = Field(max_length=100)
     privacy: Literal["public", "unlisted", "private"]
     kids: bool = False
+    at: float = 0  # hẹn giờ công khai, 0 là không hẹn
 
 
 class Build(BaseModel):
@@ -273,6 +280,8 @@ class Plan(BaseModel):
     style: Style = "nguoi_que"
     tone: Tone = "ke_chuyen"
     length: Length = "vua"
+    series: str = Field("", max_length=60)
+    subs: list[SubLang] = []
 
 
 class Settings(BaseModel):
@@ -281,11 +290,26 @@ class Settings(BaseModel):
     model: str = Field("", max_length=100)
 
 
+def every_project():
+    return [load(f.parent.name) for f in DATA.glob("*/project.json")]
+
+
+def join_series(p):
+    """Kênh làm series thì video mới là tập kế tiếp."""
+    name = youtube_file()["plans"].get(p["channel"], {}).get("series", "") if p["platform"] != "tiktok" else ""
+    if name:
+        p.update(series=name, episode=max((q["episode"] for q in every_project() if q["channel"] == p["channel"] and q["series"] == name and q["id"] != p["id"]), default=0) + 1)
+    return p
+
+
 def topic_of(p):
     """Chủ đề của kênh YouTube hoặc tài khoản TikTok mà video này làm cho."""
     if p["platform"] == "tiktok":
         return next((a["topic"] for a in tiktok_file()["accounts"] if a["id"] == p["channel"]), "")
-    return youtube_file()["plans"].get(p["channel"], {}).get("topic", "")
+    topic = youtube_file()["plans"].get(p["channel"], {}).get("topic", "")
+    if p["series"]:
+        topic += f"\nVideo này là tập {p['episode']} của series {p['series']}, mỗi tập một truyện trọn vẹn. Câu cuối cùng của video là người dẫn truyện mời người xem đăng ký kênh để đón tập sau, một câu ngắn, tự nhiên, không hứa trước nội dung."
+    return topic
 
 
 def compose(pid):
@@ -300,10 +324,10 @@ def compose(pid):
 
 @app.get("/api/projects")
 def projects():
-    items = [load(f.parent.name) for f in DATA.glob("*/project.json")]
+    items = every_project()
     return [{"id": p["id"], "title": p["title"] or p["content"][:70], "channel": p["channel"], "created": p["created"], "scenes": len(p["scenes"]),
              "videos": [f for f in p["videos"] if (DATA / p["id"] / f"{f}.mp4").exists()],
-             "seconds": max((v["seconds"] for v in p["videos"].values()), default=0), "posted": bool(p["posts"]),
+             "seconds": max((v["seconds"] for v in p["videos"].values()), default=0), "posted": bool(p["posts"]), "series": p["series"], "episode": p["episode"], "due": max((x.get("due", 0) for x in p["posts"]), default=0),
              "cover": {**{k: p[k] for k in ("style", "cast", "theme", "lang", "host")}, "scenes": p["scenes"][:1], "art": art.used(p["scenes"][:1])} if p["scenes"] else None,
              "running": jobs.get(p["id"], {}).get("state") == "running"} for p in sorted(items, key=lambda p: -p["created"])]
 
@@ -317,6 +341,7 @@ def create(body: NewProject):
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "channel": body.channel, "lang": body.lang, "length": body.length,
          "theme": body.theme, "voice": voice.fit(body.voice, body.lang), "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
          "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}}
+    p = join_series({**OLD, **p})
     (DATA / p["id"]).mkdir(parents=True)
     save(p)
     compose(p["id"])
@@ -336,7 +361,8 @@ def edit(pid: str, body: Edit):
     script = writer.clean(body.model_dump(), old["style"])
     if not script["scenes"]:
         raise HTTPException(422, "Cần ít nhất một cảnh có lời đọc.")
-    p = {**old, **script, "channel": body.channel, "theme": body.theme, "voice": voice.fit(body.voice, old["lang"]), "platform": body.platform, "formats": body.formats, "host": body.host}
+    p = {**old, **script, "channel": body.channel, "theme": body.theme, "voice": voice.fit(body.voice, old["lang"]), "platform": body.platform, "formats": body.formats, "host": body.host,
+         "series": writer.text(body.series, 60), "episode": body.episode}
     save(p)
     return view(p)
 
@@ -361,7 +387,8 @@ def translate(pid: str):
     same = [c for c, plan in plans.items() if plan["lang"] == lang]
     channel = "" if old["platform"] == "tiktok" else old["channel"] if old["channel"] in same else same[0] if len(same) == 1 else ""
     p = {**old, "id": secrets.token_hex(6), "created": time.time(), "lang": lang, "channel": channel, "voice": voice.fit(plans[channel]["voice"] if channel else "", lang),
-         "title": "", "description": "", "caption": "", "tags": [], "say": [], "cast": [], "scenes": [], "videos": {}, "posts": []}
+         "title": "", "description": "", "caption": "", "tags": [], "say": [], "cast": [], "scenes": [], "videos": {}, "posts": [], "covers": [], "chosen": 0, "subs": {}, "series": "", "episode": 0}
+    join_series(p)
     (DATA / p["id"]).mkdir(parents=True)
     save(p)
 
@@ -377,7 +404,7 @@ def translate(pid: str):
 def make(pid: str, body: Build):
     p, path = load(pid), folder(pid)
     if body.post:
-        channel_of(body.post.channel)
+        can_post(body.post)
     formats = [f for f in render.FORMATS if f in body.formats]
     if not p["scenes"] or not formats:
         raise HTTPException(422, "Chưa có kịch bản hoặc chưa chọn khổ video.")
@@ -387,6 +414,12 @@ def make(pid: str, body: Build):
         now = load(pid)
         now["videos"].update({f: {"seconds": seconds, "made": time.time(), "digest": digest(p)} for f in formats})
         save(now)
+        if now["platform"] == "youtube" and "ngang" in formats and not now["covers"]:
+            job.update(message="Đang làm ảnh bìa")
+            try:
+                make_covers(pid)
+            except Exception:  # video đã xong, thiếu ảnh bìa thì vẫn dùng được và có nút làm lại
+                logging.exception("Không làm được ảnh bìa cho %s", pid)
         if body.post:  # làm cả hai khổ thì đăng bản ngang, bản dọc có nút đăng riêng
             try:
                 publish(pid, formats[0], body.post, job)
@@ -408,18 +441,102 @@ def channel_of(cid):
     return found
 
 
+def can_post(post):
+    channel = channel_of(post.channel)
+    if post.at and not time.time() + 600 < post.at < time.time() + 365 * 86400:
+        raise HTTPException(422, "Giờ hẹn phải sau lúc này ít nhất 10 phút và trong vòng một năm.")
+    return channel
+
+
+def due(post):
+    """Giờ hẹn đã qua trong lúc chờ làm video thì công khai luôn."""
+    return post.at if post.at > time.time() + 60 else 0
+
+
+def posted(channel, post, at, video):
+    return {"cid": channel["id"], "channel": channel["title"], "privacy": "public" if post.at else post.privacy, "due": at, "url": "https://youtu.be/" + video, "at": time.time()}
+
+
+def dress(pid, video, job):
+    """Gắn ảnh bìa, xếp danh sách phát và gửi phụ đề. Phần nào lỗi thì ghi lại để gửi lại sau, video đã đăng không bị ảnh hưởng."""
+    p = load(pid)
+    post = next(x for x in p["posts"] if x["url"].endswith("/" + video))
+    channel, home, done, notes = channel_of(post["cid"]), folder(pid), list(post.get("done", [])), []
+    y, more = youtube_file(), youtube.MORE in channel_of(post["cid"]).get("scope", "")
+    plan = y["plans"].get(channel["id"], {})
+
+    def step(key, message, act):
+        if key in done:
+            return
+        job.update(message=message)
+        try:
+            act()
+            done.append(key)
+        except (youtube.YouTubeError, writer.WriterError) as e:
+            notes.append(str(e))
+
+    def listed():
+        now = youtube_file()
+        lists = now.setdefault("lists", {}).setdefault(channel["id"], {})
+        if p["series"] not in lists:
+            made = youtube.playlist(auth, p["series"], p["lang"])
+            now = youtube_file()
+            now.setdefault("lists", {}).setdefault(channel["id"], {})[p["series"]] = made
+            store(DATA / "youtube.json", now, 0o600)
+            lists = now["lists"][channel["id"]]
+        youtube.add_to_playlist(auth, lists[p["series"]], video)
+
+    try:
+        auth = youtube.access(y["client"], channel)
+    except youtube.YouTubeError as e:
+        notes.append(str(e))
+    else:
+        if post["format"] == "ngang" and p["covers"] and (home / f"bia-{p['chosen'] + 1}.jpg").exists():
+            step("bia", "Đang gắn ảnh bìa", lambda: youtube.thumbnail(auth, video, home / f"bia-{p['chosen'] + 1}.jpg"))
+        srt = home / "phu-de.srt"
+        extra = sorted({*plan.get("subs", []), *fresh_subs(p)} - {p["lang"]})
+        if more:
+            if p["series"]:
+                step("series", "Đang xếp vào danh sách phát", listed)
+            if srt.exists():
+                step("srt-" + p["lang"], "Đang gửi phụ đề", lambda: youtube.caption(auth, video, p["lang"], srt.read_text()))
+                if any("srt-" + x not in done for x in extra):
+                    try:
+                        make_subs(pid, extra, job)
+                    except writer.WriterError as e:
+                        notes.append(str(e))
+                    for x in fresh_subs(load(pid)):
+                        if x in extra:
+                            step("srt-" + x, "Đang gửi phụ đề", lambda x=x: youtube.caption(auth, video, x, (home / f"phu-de.{x}.srt").read_text()))
+        elif p["series"] or extra:
+            notes.append("Chưa gửi được phụ đề và danh sách phát. Hãy vào mục YouTube nối lại kênh để cho thêm quyền này, rồi bấm Gửi lại.")
+    now = load(pid)
+    next(x for x in now["posts"] if x["url"].endswith("/" + video)).update(done=done, notes=list(dict.fromkeys(notes)))
+    save(now)
+
+
 def publish(pid, fmt, post, job):
     p, channel = load(pid), channel_of(post.channel)
     job.update(progress=0, message=f"Đang đăng lên {channel['title']}")
-    video = youtube.upload(youtube_file()["client"], channel, folder(pid) / f"{fmt}.mp4", youtube.details(p, post.privacy, post.kids), lambda x: job.update(progress=round(x, 3)))
+    at = due(post)
+    video = youtube.upload(youtube_file()["client"], channel, folder(pid) / f"{fmt}.mp4", youtube.details(p, "public" if post.at else post.privacy, post.kids, at), lambda x: job.update(progress=round(x, 3)))
     now = load(pid)
-    now["posts"].append({"format": fmt, "channel": channel["title"], "privacy": post.privacy, "url": "https://youtu.be/" + video, "at": time.time()})
+    now["posts"].append({"format": fmt, **posted(channel, post, at, video)})
     save(now)
+    dress(pid, video, job)
+
+
+@app.post("/api/projects/{pid}/youtube/{video}")
+def dress_again(pid: str, video: str):
+    if not any(x["url"].endswith("/" + video) and x.get("cid") for x in load(pid)["posts"]):
+        raise HTTPException(404, "Không tìm thấy bài đăng này.")
+    start(pid, "post", "Đang gửi lại", lambda job: dress(pid, video, job))
+    return read(pid)
 
 
 @app.post("/api/projects/{pid}/youtube")
 def post_video(pid: str, body: PostFile):
-    channel_of(body.channel)
+    can_post(body)
     if not (folder(pid) / f"{body.format}.mp4").exists():
         raise HTTPException(404, "Chưa có video ở khổ này.")
     start(pid, "post", "Đang chờ tới lượt đăng", lambda job: publish(pid, body.format, body, job))
@@ -429,7 +546,7 @@ def post_video(pid: str, body: PostFile):
 @app.get("/api/youtube")
 def youtube_state():
     y = youtube_file()
-    return {"ready": bool(y["client"]), "back": BACK, "channels": [{"id": c["id"], "title": c["title"], "plan": y["plans"].get(c["id"])} for c in y["channels"]]}
+    return {"ready": bool(y["client"]), "back": BACK, "channels": [{"id": c["id"], "title": c["title"], "plan": y["plans"].get(c["id"]), "more": youtube.MORE in c.get("scope", "")} for c in y["channels"]]}
 
 
 @app.put("/api/youtube")
@@ -480,7 +597,7 @@ def youtube_done(state: str = "", code: str = "", error: str = ""):
 def youtube_plan(cid: str, body: Plan):
     channel_of(cid)
     y = youtube_file()
-    y["plans"][cid] = {**body.model_dump(), "voice": voice.fit(body.voice, body.lang), "topic": body.topic.strip()}
+    y["plans"][cid] = {**body.model_dump(), "voice": voice.fit(body.voice, body.lang), "topic": body.topic.strip(), "series": writer.text(body.series, 60)}
     store(DATA / "youtube.json", y, 0o600)
     return youtube_state()
 
@@ -561,7 +678,7 @@ def sample(name: str):
 
 @app.get("/api/projects/{pid}/files/{name}")
 def download(pid: str, name: str, tai: bool = False):
-    if name not in ("ngang.mp4", "doc.mp4", "phu-de.srt") or not (folder(pid) / name).exists():
+    if not re.fullmatch(r"ngang\.mp4|doc\.mp4|phu-de(\.[a-z]{2})?\.srt|bia-[1-9]\.jpg", name) or not (folder(pid) / name).exists():
         raise HTTPException(404, "Chưa có file này.")
     title = re.sub(r"[^\w\- ]", "", load(pid)["title"]).strip() or "video"
     return FileResponse(folder(pid) / name, filename=f"{title} - {name}" if tai else None)
@@ -592,6 +709,186 @@ def put_settings(body: Settings):
         new["key"] = ""
     store(DATA / "settings.json", new, 0o600)
     return get_settings()
+
+
+# ---------- ảnh bìa, phụ đề, chấm kịch bản ----------
+class Covers(BaseModel):
+    texts: list[Annotated[str, Field(max_length=40)]] = Field([], max_length=bia.MANY)
+
+
+class Chosen(BaseModel):
+    chosen: int = Field(ge=0, lt=bia.MANY)
+
+
+class Subs(BaseModel):
+    langs: list[SubLang] = Field(min_length=1, max_length=len(phude.LANGS))
+
+
+def make_covers(pid, texts=()):
+    """Vẽ ảnh bìa. Có texts thì giữ mẫu cũ và chỉ đổi chữ."""
+    p = load(pid)
+    covers = [{**c, "text": writer.text(t, 40) or c["text"]} for c, t in zip(p["covers"], texts)] if texts and len(texts) == len(p["covers"]) else bia.think(p, settings())
+    bia.draw(p, covers, folder(pid))
+    now = load(pid)
+    now.update(covers=covers, chosen=now["chosen"] if texts and now["chosen"] < len(covers) else 0, covered=time.time())
+    save(now)
+
+
+@app.post("/api/projects/{pid}/covers")
+def new_covers(pid: str, body: Covers):
+    if not load(pid)["scenes"]:
+        raise HTTPException(422, "Chưa có kịch bản để làm ảnh bìa.")
+    start(pid, "cover", "Đang làm ảnh bìa", lambda job: make_covers(pid, body.texts))
+    return read(pid)
+
+
+@app.put("/api/projects/{pid}/cover")
+def choose_cover(pid: str, body: Chosen):
+    busy(pid)
+    p = load(pid)
+    if body.chosen >= len(p["covers"]):
+        raise HTTPException(404, "Không có mẫu này.")
+    p["chosen"] = body.chosen
+    save(p)
+    return view(p)
+
+
+def fresh_subs(p):
+    """Các bản dịch còn khớp với phụ đề của video hiện tại."""
+    own = DATA / p["id"] / "phu-de.srt"
+    now = phude.mark(own.read_text()) if own.exists() else ""
+    return [lang for lang, made in p["subs"].items() if made == now and (DATA / p["id"] / f"phu-de.{lang}.srt").exists()]
+
+
+def make_subs(pid, langs, job):
+    p, home = load(pid), folder(pid)
+    srt = (home / "phu-de.srt").read_text()
+    todo = [x for x in langs if x != p["lang"] and x not in fresh_subs(p)]
+    if not todo:
+        return
+    job.update(progress=0, message="AI đang dịch phụ đề")
+    got = phude.translate(srt, todo, p["title"], settings(), lambda x: job.update(progress=round(x, 3)))
+    for lang, text in got.items():
+        (home / f"phu-de.{lang}.srt").write_text(text)
+    now = load(pid)
+    now["subs"].update({lang: phude.mark(srt) for lang in got})
+    save(now)
+
+
+@app.post("/api/projects/{pid}/subs")
+def translate_subs(pid: str, body: Subs):
+    if not (folder(pid) / "phu-de.srt").exists():
+        raise HTTPException(422, "Hãy làm video trước, phụ đề lấy từ video đó.")
+    start(pid, "subs", "Đang chờ tới lượt", lambda job: make_subs(pid, body.langs, job))
+    return read(pid)
+
+
+@app.post("/api/projects/{pid}/review")
+def review(pid: str):
+    p = load(pid)
+    if not p["scenes"]:
+        raise HTTPException(422, "Chưa có kịch bản để chấm.")
+    try:
+        return goiy.review(p, settings())
+    except writer.WriterError as e:
+        raise HTTPException(502, str(e))
+
+
+# ---------- kho ý tưởng của từng kênh ----------
+ideas_lock = Lock()
+
+
+class Idea(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    plot: str = Field(min_length=20, max_length=5000)
+
+
+def ideas_file():
+    path = DATA / "y-tuong.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def change_ideas(cid, change):
+    with ideas_lock:
+        every = ideas_file()
+        change(every.setdefault(cid, []))
+        store(DATA / "y-tuong.json", every)
+    return ideas_of(cid)
+
+
+def ideas_of(cid):
+    """Ý tưởng đã bỏ vẫn được nhớ để AI không gợi ý lại."""
+    return [{**x, "made": x["made"] if x["made"] and (DATA / x["made"] / "project.json").exists() else ""} for x in reversed(ideas_file().get(cid, [])) if not x["dropped"]]
+
+
+def idea_of(items, iid):
+    found = next((x for x in items if x["id"] == iid and not x["dropped"]), None)
+    if not found:
+        raise HTTPException(404, "Không tìm thấy ý tưởng này.")
+    return found
+
+
+def plan_of(cid):
+    channel_of(cid)
+    plan = Plan(**youtube_file()["plans"].get(cid, {})).model_dump()
+    if not plan["topic"]:
+        raise HTTPException(422, "Kênh này chưa đặt chủ đề. Vào Kênh, bấm Sửa chủ đề trước.")
+    return plan
+
+
+@app.get("/api/ideas/{cid}")
+def list_ideas(cid: str):
+    channel_of(cid)
+    return ideas_of(cid)
+
+
+@app.post("/api/ideas/{cid}")
+def add_idea(cid: str, body: Idea):
+    channel_of(cid)
+    return change_ideas(cid, lambda items: items.append({"id": secrets.token_hex(4), "title": body.title.strip(), "hook": "", "plot": body.plot.strip(), "made": "", "dropped": False, "at": time.time()}))
+
+
+@app.post("/api/ideas/{cid}/more")
+def more_ideas(cid: str):
+    plan = plan_of(cid)
+    known = [x["title"] for x in ideas_file().get(cid, [])] + [p["title"] for p in every_project() if p["channel"] == cid and p["title"]]
+    try:
+        got = goiy.ideas(plan, known, settings())
+    except writer.WriterError as e:
+        raise HTTPException(502, str(e))
+    return change_ideas(cid, lambda items: items.extend({"id": secrets.token_hex(4), **x, "made": "", "dropped": False, "at": time.time()} for x in reversed(got)))
+
+
+@app.delete("/api/ideas/{cid}/{iid}")
+def drop_idea(cid: str, iid: str):
+    return change_ideas(cid, lambda items: idea_of(items, iid).update(dropped=True, plot=""))
+
+
+@app.post("/api/ideas/{cid}/{iid}/make")
+def make_idea(cid: str, iid: str):
+    """Từ ý tưởng ra kịch bản, theo đúng ngôn ngữ, giọng, độ dài của kênh."""
+    plan, idea = plan_of(cid), idea_of(ideas_file().get(cid, []), iid)
+    p = create(NewProject(channel=cid, content=f"{idea['title']}\n\n{idea['plot']}", **{k: plan[k] for k in ("style", "voice", "lang", "tone", "length")}))
+    change_ideas(cid, lambda items: idea_of(items, iid).update(made=p["id"]))
+    return p
+
+
+@app.get("/api/stats/{cid}/{video}")
+def video_retention(cid: str, video: str):
+    """Người xem còn lại theo thời gian, kèm câu đọc ở chỗ mất nhiều người nhất nếu video do tool làm."""
+    try:
+        got = stats.retention(youtube_file()["client"], channel_of(cid), video)
+    except stats.ApiOff:
+        raise HTTPException(409, "Dự án Google Cloud chưa bật YouTube Analytics API.")
+    except youtube.YouTubeError as e:
+        raise HTTPException(502, str(e))
+    p = next((p for p in every_project() if any(x["url"].endswith("/" + video) for x in p["posts"])), None)
+    own = DATA / p["id"] / "phu-de.srt" if p else None
+    if own and own.exists():
+        lines = shorts.cues(own.read_text())
+        for d in got["drops"]:
+            d["line"] = next((text for a, b, text in lines if b >= d["at"]), "")
+    return got
 
 
 # ---------- cắt Shorts ----------
@@ -738,7 +1035,7 @@ def remove_clip(cid: str, clip: str):
 
 @app.post("/api/cuts/{cid}/clips/{clip}/youtube")
 def post_clip(cid: str, clip: str, body: Post):
-    channel = channel_of(body.channel)
+    channel = can_post(body)
     clip_of(load_cut(cid), clip)
 
     def work(job):
@@ -747,12 +1044,13 @@ def post_clip(cid: str, clip: str, body: Post):
         title = clip_of(c, clip)["title"]
         lang = language_of(title, project)
         about = {"title": title, "description": "#Shorts", "tags": project["tags"] if project else [], "style": "nguoi_que", "lang": lang}
-        full = next((p["url"] for p in project["posts"] if p["format"] == "ngang" and p["privacy"] != "private"), "") if project else ""
+        at = due(body)
+        full = next((p["url"] for p in project["posts"] if p["format"] == "ngang" and p["privacy"] != "private" and p.get("due", 0) <= max(at, time.time())), "") if project else ""
         if full:
             about["description"] = f"{'Xem bản đầy đủ' if lang == 'vi' else 'Watch the full story'}: {full}\n\n#Shorts"
         job["message"] = f"Đang đăng lên {channel['title']}"
-        video = youtube.upload(youtube_file()["client"], channel, CUTS / cid / f"{clip}.mp4", youtube.details(about, body.privacy, body.kids), lambda x: job.update(progress=round(x, 3)))
-        change_cut(cid, lambda c: clip_of(c, clip)["posts"].append({"channel": channel["title"], "privacy": body.privacy, "url": "https://youtu.be/" + video, "at": time.time()}))
+        video = youtube.upload(youtube_file()["client"], channel, CUTS / cid / f"{clip}.mp4", youtube.details(about, "public" if body.at else body.privacy, body.kids, at), lambda x: job.update(progress=round(x, 3)))
+        change_cut(cid, lambda c: clip_of(c, clip)["posts"].append(posted(channel, body, at, video)))
     start(cid, "post", "Đang chờ tới lượt đăng", work)
     return view_cut(cid)
 
@@ -791,6 +1089,7 @@ class Export(BaseModel):
 class Queued(BaseModel):
     caption: str = Field(max_length=2200)
     account: str = Field("", max_length=20)
+    due: float = Field(0, ge=0)  # giờ nhắc đăng, 0 là không nhắc
     posted: bool = False
     url: str = Field("", max_length=300, pattern=r"^(https://([a-z]+\.)?tiktok\.com/\S*)?$")
 
@@ -894,7 +1193,7 @@ def tiktok_save(pid: str, body: Queued):
         p = one_of(t["posts"], pid)
         if body.account:
             one_of(t["accounts"], body.account)
-        p.update(caption=body.caption.strip(), account=body.account, url=body.url, posted=(p["posted"] or time.time()) if body.posted else 0)
+        p.update(caption=body.caption.strip(), account=body.account, url=body.url, due=body.due, posted=(p["posted"] or time.time()) if body.posted else 0)
     return change_tiktok(change)
 
 

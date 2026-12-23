@@ -92,7 +92,7 @@ def draw(project, timings, fmt, work, kept, progress):
     return out
 
 
-def _film(film, frames, fmt, work, progress):
+def _film(film, frames, fmt, work, progress, source=ROOT / "stage/index.html"):
     """Quay một đoạn bằng HyperFrames."""
     page, out, (w, h) = work / fmt, work / f"{fmt}-doan.mp4", FORMATS[fmt]
     shutil.rmtree(page, ignore_errors=True)
@@ -102,7 +102,7 @@ def _film(film, frames, fmt, work, progress):
         shutil.copy(f, page)
     shutil.copytree(ROOT / "fonts", page / "fonts")
     shutil.copy(ROOT / "node_modules/gsap/dist/gsap.min.js", page)
-    html = (ROOT / "stage/index.html").read_text()
+    html = source.read_text()
     for k, v in {"W": w, "H": h, "SECONDS": frames / FPS}.items():
         html = html.replace("{{" + k + "}}", str(v))
     (page / "index.html").write_text(html)
