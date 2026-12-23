@@ -442,6 +442,87 @@ function feelBox() {
     }))));
 }
 
+/* ---------- hình nhân vật ---------- */
+let figures;  // các phần chọn được và hình đã lưu, lấy từ máy chủ ở lần mở đầu tiên
+const needFigures = async () => figures ||= await api("/nguoi"), TAILS = ["bob", "dai", "dai_xoan", "duoi_ngua", "hai_ben", "bui"], PEOPLE = Object.fromEntries(Object.entries(LOOKS).filter(([k]) => k !== "ma"));
+function figureShot({ look, figure }) {
+  const p = { style: "nguoi_que", lang: "vi", art: {}, cast: [{ name: "a", look, shirt: "xanh", figure }], scenes: [{ place: "trong", light: "ngay", weather: "tanh", heading: "", items: [], source: "", lines: [" "], beats: [{ who: "a", line: 1, do: "dung", pos: 3, mood: "vui", talk: false, icon: "" }] }] };
+  return el("div", { className: "figure" }, Stage.scene(p, 0, "ngang").svg);
+}
+/* Chấm màu cạnh câu diễn xuất vẫn theo shirt, nên lấy màu gần áo mới nhất. */
+function nearShirt(color) {
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), a = rgb(color), far = h => rgb(h).reduce((s, v, i) => s + (v - a[i]) ** 2, 0);
+  return Object.keys(HEX).sort((x, y) => far(HEX[x]) - far(HEX[y]))[0];
+}
+const figureButtons = c => c.look !== "ma" && el("div", { className: "row" },
+  button("image", "act", () => photoSheet(c), "Tạo từ ảnh"),
+  button(null, "act", guard(async () => { await needFigures(); editFigure(c, { look: c.look, figure: c.figure || { ...figures.usual, top_color: HEX[c.shirt], extras: [] } }); }), c.figure ? "Sửa hình" : "Tự chọn hình"),
+  button(null, "act", guard(async () => { await needFigures(); savedFigures(c); }), "Hình đã lưu"));
+
+/* Chọn từng phần, hình bên cạnh đổi theo ngay. photo là ảnh trên máy người dùng để so, chỉ nằm trong trang. */
+function editFigure(c, from, photo) {
+  const now = structuredClone(from), f = now.figure, view = el("div", { className: "preview" }), parts = el("div", { className: "parts" });
+  const show = () => view.replaceChildren(figureShot(now), ...(photo ? [el("img", { src: photo, alt: "Ảnh đã chọn" })] : []));
+  const set = (k, v, again) => { f[k] = v; show(); if (again) list(); };
+  const pick = (label, k, again) => field(label, select(figures.parts[k], f[k], e => set(k, e.target.value, again), { name: k }));
+  const color = k => field(figures.colors[k], el("input", { type: "color", name: k, value: f[k].toLowerCase(), oninput: e => set(k, e.target.value.toUpperCase()) }));
+  const list = () => {
+    const at = document.activeElement?.name, tied = ["khan", "ca_vat"].some(k => f.extras.includes(k)) || ["duoi_ngua", "hai_ben"].includes(f.hair);
+    parts.replaceChildren(...[
+      field("Dáng người", select(PEOPLE, now.look, e => { now.look = e.target.value; show(); }, { name: "look" })), color("skin"), pick("Khuôn mặt", "face"), pick("Vóc người", "build"),
+      pick("Tóc", "hair", true), color("hair_color"), TAILS.includes(f.hair) && pick("Tóc trước trán", "fringe"), pick("Râu", "beard"), pick("Kính", "glasses"),
+      pick("Mũ, khăn đầu", "hat", true), !["khong", "non_la"].includes(f.hat) && color("hat_color"),
+      pick("Áo", "top", true), color("top_color"), !["vay", "ao_dai"].includes(f.top) && pick("Quần, váy", "bottom"), f.top !== "vay" && color("bottom_color"),
+      el("div", { className: "checks" }, Object.entries(figures.extras).map(([k, v]) => el("label", { className: "check" }, el("input", { type: "checkbox", name: k, checked: f.extras.includes(k), onchange: e => set("extras", Object.keys(figures.extras).filter(x => x === k ? e.target.checked : f.extras.includes(x)), true) }), v))),
+      tied && color("scarf_color"), f.extras.includes("tui") && color("bag_color"),
+    ].filter(Boolean));
+    if (at) parts.querySelector(`[name="${at}"]`)?.focus();
+  };
+  show(); list();
+  sheet("Hình của " + c.name, close => [el("div", { className: "looks" }, view, parts), el("div", { className: "row end" },
+    c.figure && button(null, "quiet danger", () => { delete c.figure; changed(true); close(); }, "Về hình mặc định"), button("save", "quiet", () => nameFigure("Lưu hình", c.name, name => api("/nguoi", "POST", { name, ...now })), "Lưu để dùng lại"), el("span", { className: "grow" }),
+    button(null, "quiet", close, "Đóng"), button(null, "main", () => { useFigure(c, now); close(); }, "Dùng hình này"))]);
+}
+function useFigure(c, { look, figure }) { c.look = look; c.figure = structuredClone(figure); c.shirt = nearShirt(figure.top_color); changed(true); }
+function nameFigure(title, name, save, done = () => {}) {
+  sheet(title, close => {
+    const input = el("input", { value: name, maxLength: 30, required: true });
+    return el("form", { onsubmit: guard(async e => { e.preventDefault(); figures = await save(input.value); close(); toast("Đã lưu."); done(); }) }, field("Tên hình", input), el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), el("button", { className: "main" }, "Lưu")));
+  });
+}
+function savedFigures(c) {
+  sheet("Hình đã lưu", close => {
+    const box = el("div", { className: "saved-figures" }), draw = () => box.replaceChildren(...figures.saved.length ? figures.saved.map(s => el("article", {}, figureShot(s), el("div", { className: "row" }, el("b", { className: "grow" }, s.name),
+      button("trash", "quiet", guard(async () => { if (await confirmed(`Xoá hình ${s.name}?`, "Các video đang dùng hình này không đổi.", "Xoá hình")) { figures = await api("/nguoi/" + s.id, "DELETE"); draw(); } }), "", { title: "Xoá hình", "aria-label": "Xoá hình " + s.name })), el("div", { className: "row" },
+      button(null, "main", () => { useFigure(c, s); close(); }, "Dùng"), button(null, "quiet", () => nameFigure("Đổi tên hình", s.name, name => api("/nguoi/" + s.id, "PUT", { name }), draw), "Đổi tên")))) : [el("p", { className: "empty" }, "Chưa lưu hình nào.")]);
+    draw();
+    return [box, el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"))];
+  });
+}
+function photoSheet(c) {
+  const stop = new AbortController(), problem = el("p", { className: "error", role: "alert", hidden: true }), state = el("p", { role: "status", hidden: true }, "AI đang xem ảnh, thường dưới một phút."), found = el("div", { className: "saved-figures who-is-it" }); let photo;
+  sheet("Tạo từ ảnh", close => {
+    const next = one => { const mine = photo; photo = null; close(); editFigure(c, one, mine); };
+    const send = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      problem.hidden = true; state.hidden = false; e.target.disabled = true; found.replaceChildren(); if (photo) URL.revokeObjectURL(photo); photo = null;
+      try {
+        await needFigures();
+        const r = await fetch("/api/nguoi/anh", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" }, signal: stop.signal }).catch(x => { throw stop.signal.aborted ? x : new Error("Không gửi được ảnh. Kiểm tra mạng rồi thử lại."); }), got = await r.json().catch(() => ({}));
+        if (r.status === 401) location.href = "/dang-nhap" + location.hash;
+        if (!r.ok) throw new Error(typeof got.detail === "string" ? got.detail : "Chưa đọc được ảnh. Hãy thử lại.");
+        photo = URL.createObjectURL(file);
+        if (got.length === 1) return next(got[0]);
+        found.replaceChildren(el("p", {}, `Ảnh có ${got.length} người. Bạn muốn vẽ ai?`), el("img", { src: photo, alt: "Ảnh đã chọn" }), ...got.map(p => el("article", {}, figureShot(p), button(null, "", () => next(p), p.where))));
+      } catch (x) { if (stop.signal.aborted) return; problem.textContent = x.message; problem.hidden = false; }
+      state.hidden = true; e.target.disabled = false; e.target.value = "";
+    };
+    setTimeout(() => problem.closest("dialog").addEventListener("close", () => { stop.abort(); if (photo) URL.revokeObjectURL(photo); }));
+    return [el("p", {}, "Ảnh được gửi tới dịch vụ AI và không được lưu lại, nên chỉ dùng ảnh của bạn hoặc của người đã đồng ý."), field("Ảnh JPG, PNG hoặc WebP, tối đa 20 MB", el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: send })), state, problem, found,
+      el("div", { className: "row end" }, button(null, "quiet", guard(async () => { await needFigures(); next({ look: c.look, figure: c.figure || { ...figures.usual, top_color: HEX[c.shirt], extras: [] } }); }), "Tự chọn từng phần"), button(null, "quiet", close, "Đóng"))];
+  });
+}
+
 /* ---------- nhân vật ---------- */
 function castTab() {
   const reader = titled(story() ? "Giọng người dẫn truyện" : "Giọng đọc", voicePick(project.lang, project.voice, v => { project.voice = v; changed(); }, "Giọng đọc"));
@@ -455,7 +536,8 @@ function castTab() {
     } }), button("trash", "quiet", async () => { if (await confirmed(`Bỏ ${c.name}?`, "Mọi hành động của nhân vật này trong các cảnh cũng bị bỏ.", "Bỏ nhân vật")) { project.cast.splice(i, 1); project.scenes.forEach(s => s.beats = s.beats.filter(b => b.who !== c.name)); changed(true); } }, "", { title: "Bỏ nhân vật", "aria-label": "Bỏ " + c.name })),
       select(LOOKS, c.look, e => { c.look = e.target.value; changed(true); }, { "aria-label": "Dáng người của " + c.name }),
       c.look === "ma" && select({ "": "Áo dài trắng", ...GHOSTS }, c.ghost || "", e => { c.ghost = e.target.value; changed(true); }, { "aria-label": "Loại ma của " + c.name }),
-      segment("Màu áo của " + c.name, SHIRTS, c.shirt, v => { c.shirt = v; changed(true); }, "swatches", (v, k) => { const s = el("i"); s.style.background = HEX[k]; return s; })),
+      figureButtons(c),
+      (!c.figure || c.look === "ma") && segment("Màu áo của " + c.name, SHIRTS, c.shirt, v => { c.shirt = v; changed(true); }, "swatches", (v, k) => { const s = el("i"); s.style.background = HEX[k]; return s; })),
     voicePick(project.lang, c.voice, v => { c.voice = v; changed(); }, "Giọng của " + c.name, "Người dẫn truyện đọc"))),
     project.cast.length < 8 && button("plus", "", () => { let n = project.cast.length + 1; while (project.cast.some(x => x.name === "Nhân vật " + n)) n++; project.cast.push({ name: "Nhân vật " + n, look: "nam", shirt: Object.keys(SHIRTS)[n % 6], voice: "" }); changed(true); }, "Thêm nhân vật", { style: "min-height:120px" }))));
 }

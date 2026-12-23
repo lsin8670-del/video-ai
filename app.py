@@ -22,6 +22,7 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
+import anh
 import art
 import bao
 import bia
@@ -30,6 +31,7 @@ import giong
 import goiy
 import lich
 import mau
+import nguoi
 import nhac
 import phude
 import render
@@ -358,7 +360,7 @@ def compose(pid):
         unlike_sample(p, script, job)
         set_mood(p, script, job)
         set_reads(p, script, job)
-        change_project(pid, lambda now: now.update(script))
+        change_project(pid, lambda now: now.update({**script, "cast": nguoi.keep(now["cast"], script.get("cast", now["cast"]))}))
     start(pid, "write", "AI đang viết kịch bản", work)
 
 
@@ -2146,6 +2148,102 @@ def telegram_kinds(body: Kinds):
 @app.post("/api/telegram/test")
 def telegram_test():
     return bao.test()
+
+
+# ---------- hình nhân vật ----------
+figures_lock, looking = Lock(), Lock()
+
+
+class Named(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class Figure(Named):
+    look: Literal[tuple(anh.LOOKS)]
+    figure: dict = Field(min_length=1)
+
+
+@app.exception_handler(anh.PhotoError)
+def photo_trouble(request: Request, e: anh.PhotoError):
+    return JSONResponse({"detail": str(e)}, 422)
+
+
+def figures_file():
+    path = DATA / "nhan-vat.json"
+    return json.loads(path.read_text()) if path.exists() else []
+
+
+def view_figures():
+    return {"parts": nguoi.PARTS, "colors": nguoi.COLORS, "extras": nguoi.EXTRAS, "usual": nguoi.USUAL, "saved": figures_file()}
+
+
+def change_figures(change):
+    with figures_lock:
+        store(DATA / "nhan-vat.json", change(figures_file()))
+    return view_figures()
+
+
+def free_name(items, name, own=""):
+    name = writer.text(name, 30)
+    if not name:
+        raise HTTPException(422, "Hãy đặt tên cho hình này.")
+    if any(x["name"].casefold() == name.casefold() and x["id"] != own for x in items):
+        raise HTTPException(409, f"Đã có hình tên {name}. Hãy đặt tên khác.")
+    return name
+
+
+def saved_figure(items, fid):
+    if all(x["id"] != fid for x in items):
+        raise HTTPException(404, "Không tìm thấy hình này.")
+    return items
+
+
+@app.get("/api/nguoi")
+def figures():
+    return view_figures()
+
+
+@app.post("/api/nguoi")
+def save_figure(body: Figure):
+    def add(items):
+        if len(items) >= 200:
+            raise HTTPException(422, "Đã lưu 200 hình. Hãy xoá bớt hình cũ.")
+        return [*items, {"id": secrets.token_hex(6), "name": free_name(items, body.name), "look": body.look, "figure": nguoi.clean(body.figure)}]
+    return change_figures(add)
+
+
+@app.put("/api/nguoi/{fid}")
+def rename_figure(fid: str, body: Named):
+    return change_figures(lambda items: [{**x, "name": free_name(items, body.name, fid)} if x["id"] == fid else x for x in saved_figure(items, fid)])
+
+
+@app.delete("/api/nguoi/{fid}")
+def remove_figure(fid: str):
+    return change_figures(lambda items: [x for x in saved_figure(items, fid) if x["id"] != fid])
+
+
+@app.post("/api/nguoi/anh")
+async def figure_from_photo(request: Request):
+    """Ảnh chỉ nằm trong bộ nhớ của lượt gọi này, gửi AI một lần rồi bỏ."""
+    too_big = HTTPException(413, f"Ảnh lớn hơn {anh.BIGGEST // 1024 // 1024} MB. Hãy chọn ảnh nhỏ hơn.")
+    size = request.headers.get("content-length", "")
+    if size.isdigit() and int(size) > anh.BIGGEST:
+        raise too_big
+    if not looking.acquire(blocking=False):
+        raise HTTPException(409, "Đang xem một ảnh khác. Hãy chờ xong rồi thử lại.")
+    try:
+        data = bytearray()
+        async for block in request.stream():
+            data += block
+            if len(data) > anh.BIGGEST:
+                raise too_big
+        return await run_in_threadpool(anh.look, bytes(data), settings())
+    except writer.WriterError as e:
+        raise HTTPException(502, str(e))
+    except ClientDisconnect:  # đóng trang khi đang tải lên
+        return Response(status_code=400)
+    finally:
+        looking.release()
 
 
 app.mount("/stage", StaticFiles(directory=ROOT / "stage"))

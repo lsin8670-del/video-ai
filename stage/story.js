@@ -117,10 +117,11 @@
       } },
   };
   function gown(o, T) { const f = i => Math.sin(T * 2.2 + i * 1.4) * 9; curve([[-34, -88], [0, -98], [34, -88], [44, -20], [60, 70], [50 + f(1), 112], [22 + f(2), 88], [f(3), 116], [-24 + f(4), 90], [-54 + f(5), 110], [-58, 66], [-44, -20]], true, 1.2); paint(o.shirt, 6); }
+  const KIT = { pen: () => c, paint, curve, line, oval, shape, dye, face, INK };   // cho nguoi.js
   /* o: x, y, size, face (1 phải, -1 trái), walked (quãng đường đã đi), moving 0-1, pose, k (0-1 mức vào tư thế), aim, mood, talk, icon, look, ghost, shirt, id, T, back */
   function person(o) {
     const kind = LOOKS[o.look]?.ghost && GHOSTS[o.ghost], L = kind ? { ...LOOKS.ma, ...kind } : LOOKS[o.look] || LOOKS.nam, s = o.size * L.size, m = o.moving || 0, T = o.T, id = o.id || 0, k = o.k || 0, is = p => o.pose === p ? k : 0;
-    const phase = (o.walked || 0) / s / (2 * STRIDE), sit = is("ngoi") * (1 - m), joy = is("nhay") * Math.abs(Math.sin(T * 6.5)) * 46, hop = (o.hop || 0) + joy + (L.ghost ? 34 + Math.sin(T * 1.8 + id) * 9 : 0), skin = L.skin || SKIN, down = is("nga");
+    const phase = (o.walked || 0) / s / (2 * STRIDE), sit = is("ngoi") * (1 - m), joy = is("nhay") * Math.abs(Math.sin(T * 6.5)) * 46, hop = (o.hop || 0) + joy + (L.ghost ? 34 + Math.sin(T * 1.8 + id) * 9 : 0), F = o.figure && !L.ghost && window.Nguoi?.(KIT, o, T), skin = F ? F.skin : L.skin || SKIN, down = is("nga");
     const bob = Math.abs(Math.sin(phase * TAU)) * 6 * m + Math.sin(T * 2.4 + id) * 1.4 * (1 - m);
     c.save(); c.translate(o.x, o.y);
     c.globalAlpha = .28; c.fillStyle = "#000"; c.beginPath(); c.ellipse(0, 4, 74 * s, 11 * s, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
@@ -130,12 +131,13 @@
     const leg = i => {                                               // chân trụ đứng yên trên đất, chân kia nhấc lên bước tới
       const p = ((phase + i * .5) % 1 + 1) % 1, on = p < .5, x = on ? STRIDE * (.5 - p * 2) : STRIDE * ((p - .5) * 2 - .5);
       const foot = [mix(mix(i ? -17 : 17, x, m), i ? 40 : 58, sit), -(on ? 0 : Math.sin((p - .5) * TAU) * 30) * m - hop], a = [i ? -13 : 13, hip + 6], j = joint(a, foot, 56, -1);
+      if (F) return F.leg(a, j, foot);
       line([a, j, j, foot], 9, INK, 1); line([foot, [foot[0] + 20, foot[1] - 1]], 11, INK, .8);
     };
     const swing = Math.sin(phase * TAU) * m, shake = Math.sin(T * 7 + id), reach = L.reach || 1;
     const arm = i => {
       if (L.bare) { if (o.icon && !i) { c.save(); c.translate(104, hip - 96 + Math.sin(T * 2.6) * 5); c.scale(o.face, 1); picture(o.icon, 0, 0, 66); c.restore(); } return; }
-      const at = [i ? -26 : 26, up + 12], rest = [(i ? -1 : 1) * swing * 44 + (i ? -30 : 30) * (1 - m) + 6 * m, up + 102 * reach - Math.abs(swing) * 16];
+      const at = [(i ? -26 : 26) * (F ? F.wide : 1), up + 12], rest = [(i ? -1 : 1) * swing * 44 + (i ? -30 : 30) * (1 - m) + 6 * m, up + 102 * reach - Math.abs(swing) * 16];
       let to = null, bend = 1;
       if (!i && is("chi") && o.aim) { const dx = (o.aim[0] - o.x) / s * o.face - at[0], dy = (o.aim[1] - o.y) / s - at[1], d = Math.hypot(dx, dy) || 1; to = [at[0] + dx / d * 91, at[1] + dy / d * 91 + Math.sin(T * 6) * 3]; }
       if (!i && is("vay")) to = [64 + shake * 10, up - 62];
@@ -145,19 +147,21 @@
       if (sit && !to) to = [i ? 14 : 44, up + 66];
       if (o.icon && !i && !to) to = [56, up + 56];
       const x = to ? (sit || o.icon) && !k ? 1 : k || 1 : 0, hand = to ? [mix(rest[0], to[0], x), mix(rest[1], to[1], x)] : rest, j = joint(at, hand, 47 * reach, x > .5 ? bend : 1);
-      line([at, j, j, hand], 9, INK, 1);
+      if (F) F.arm(at, j, hand); else line([at, j, j, hand], 9, INK, 1);
       if (o.icon && !i && !is("om_dau") && !is("nghi")) { c.save(); c.translate(hand[0] + 6, hand[1] - 14); c.scale(o.face, 1); picture(o.icon, 0, 0, 66); c.restore(); }
-      oval(hand[0], hand[1], 8, 8, .5); paint(skin, 4);
+      oval(hand[0], hand[1], F ? F.fist : 8, F ? F.fist : 8, .5); paint(skin, 4);
     };
-    if (!L.ghost) leg(1); if (!o.back) arm(1); if (!L.ghost) leg(0);
+    if (!L.ghost) leg(1); if (!o.back) arm(1); if (!L.ghost) leg(0); F?.drape(hip);
     c.save(); c.translate(0, hip); c.rotate(m * .05 + (L.old ? .05 : 0));
     if (L.ghost) { const worn = L.dress ? { ...o, shirt: dye(o.shirt, L.dress, L.deep || .6) } : o; L.body ? L.body(worn, T, -hip) : gown(worn, T); }
-    else curve([[-34, 8], [-42, -30], [-32, -88], [0, -98], [32, -88], [42, -30], [34, 8], [0, 14]], true, 1.2); if (!L.ghost) paint(o.shirt, 7);
+    else if (F) F.body();
+    else curve([[-34, 8], [-42, -30], [-32, -88], [0, -98], [32, -88], [42, -30], [34, 8], [0, 14]], true, 1.2); if (!L.ghost && !F) paint(o.shirt, 7);
     c.restore();
     if (o.back) arm(1);
     // Đầu to, hơi trễ nhịp so với thân.
     const sad = o.mood === "buon" ? 1 : 0;
     c.save(); c.translate(4 * m + (L.old ? 6 : 0), hip - 150 + Math.sin(phase * TAU * 2 - .8) * 3 * m + sad * 5); c.rotate(Math.sin(T * 1.7 + id) * .02 + is("nghi") * .08 + sad * .07); if (L.thin) c.scale(.8, 1.12);
+    if (F) F.head(); else {
     if (!L.bare && !L.thin && (L.long || L.tails)) { curve([[-60, -20], [-66, 40], [-56, L.tails ? 30 : 74], [0, 60], [56, L.tails ? 30 : 74], [66, 40], [60, -20], [0, -50]], true); paint(L.hair, 6); }
     if (L.tails) for (const e of [-1, 1]) { oval(e * 74, 14, 15, 27, 1); paint(L.hair, 5); }
     if (L.bun) { oval(-10, -72, 24, 20, 1); paint(L.hair, 6); }
@@ -167,7 +171,7 @@
       else if (!L.flame && !L.thin) { curve([[-62, 4], [-64, -34], [-36, -66], [6, -70], [44, -60], [64, -28], [61, 0], [44, -20], [22, -26], [4, -18], [-16, -27], [-40, -18]], true, 1.4); paint(L.hair, 5); }
       face(o, L, T, id);
       if (kind) L.crown?.(T); else if (L.ghost) { curve([[-60, -10], [-58, 62], [-34, 92], [-16, 40], [-10, -18], [-24, -46]], true, 1.4); paint(L.hair, 5); }
-    }
+    } }
     c.restore();
     if (!o.back) arm(0);                                             // tay trước vẽ sau cùng để thấy khi ôm đầu, chống cằm
     c.restore();
@@ -180,7 +184,7 @@
       const x = 12 + e * 19;
       if (blink) line([[x - 11, 8], [x, 11], [x + 11, 8]], 5, INK, .6);
       else { oval(x, 6, 13 * wide, 15 * wide, .6); paint(L.sclera || "#FFF", 4); c.beginPath(); c.arc(x + 3 + (o.gaze || 0) * 4, 7 + (o.mood === "buon" ? 5 : o.gaze ? -3 : 0), 6, 0, TAU); c.fillStyle = L.pupil || INK; c.fill(); }
-      line([[x - e * 11, -14 + f[2] + f[0]], [x + e * 11, -14 + f[2] + f[1]]], 5, L.old ? L.hair : INK, .6);
+      line([[x - e * 11, -14 + f[2] + f[0]], [x + e * 11, -14 + f[2] + f[1]]], 5, L.brow || (L.old ? L.hair : INK), .6);
       if (L.old) { oval(x, 6, 18, 19, .5); paint(null, 3); }
     }
     if (o.look === "ong") { curve([[-6, 26], [12, 20], [32, 26], [12, 30]], true, .6); paint(L.hair, 3); }
@@ -525,7 +529,7 @@
         seed = 20000 + p.id * 900; if (!seen) return;
         const top = c; if (p.ghost) { const g = GHOSTS[p.who.ghost]; glow(a.x, this.y - (g?.high || 230), 330, g?.halo || "#CFE3F2", (g?.glare || .35) * seen); c = layer(top); }
         person({ x: a.x, y: this.y, size: V.size, face, walked: a.walked, moving, pose, k: a.on ? a.there : 0, aim: point, mood: shock > -.01 && shock < 9e9 && live.do === "giat_minh" ? "bat_ngo" : live.mood, talk: talking ? tm.mouth?.[Math.floor(t * 15)] || 0 : 0,
-          hop: shock > 0 ? Math.sin(clamp(shock / .4) * Math.PI) * 34 : 0, gaze: live.do === "chi" && shown ? 1 : 0, icon: live.icon, look: p.who.look, ghost: p.who.ghost, shirt: SHIRTS[p.who.shirt] || SHIRTS.xanh, id: p.id, T: t });
+          hop: shock > 0 ? Math.sin(clamp(shock / .4) * Math.PI) * 34 : 0, gaze: live.do === "chi" && shown ? 1 : 0, icon: live.icon, look: p.who.look, ghost: p.who.ghost, figure: p.who.figure, shirt: SHIRTS[p.who.shirt] || SHIRTS.xanh, id: p.id, T: t });
         if (p.ghost) { top.save(); top.setTransform(1, 0, 0, 1, 0, 0); top.globalAlpha = seen; top.drawImage(c.canvas, 0, 0); top.restore(); c = top; }
         if (shock > .05 && shock < 1.4) { const f = { lines: ["!"], size: 150, weight: 800 }; c.save(); c.translate(a.x + face * 110, this.y - p.size * 330 - 130); c.rotate(face * .12); const z = 1 + .5 * (1 - ease(shock, .05, .16)); c.scale(z, z); font(150, 800); c.textAlign = "center"; c.lineJoin = "round"; c.lineWidth = 14; c.strokeStyle = INK; c.strokeText("!", 0, 144); put(f, 0, 0, "#FFD35A"); c.restore(); }
       } };

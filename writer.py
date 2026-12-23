@@ -9,6 +9,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import art
+import nguoi
 import voice
 
 NUM = r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?"
@@ -276,6 +277,8 @@ def clean_cast(cast):
                          "voice": x.get("voice") if x.get("voice") in voice.VOICES else ""}  # rỗng: người dẫn truyện đọc thay
             if out[name]["look"] == "ma" and x.get("ghost") in GHOSTS:
                 out[name]["ghost"] = x["ghost"]
+            if figure := nguoi.clean(x.get("figure")):
+                out[name]["figure"] = figure
     return list(out.values())[:8]
 
 

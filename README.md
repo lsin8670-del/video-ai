@@ -67,6 +67,10 @@ Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, g
 
 **Làm video theo mẫu này** gợi ý 3 truyện, hoặc viết luôn. **Bám nội dung** giữ chủ đề và các ý chính, còn nhân vật, tình huống, lời kể là mới. **Khác hẳn** theo chủ đề kênh, chỉ giống mẫu ở thể loại, nhịp và cách kể. **Kể về nhân vật** giới thiệu một nhân vật có trong mẫu, gọi đúng tên, chỉ dùng điều có trong mẫu và thông tin bạn ghi thêm, ghi nguồn ở mô tả video. Tool so từng câu của kịch bản với lời mẫu (khác ngôn ngữ thì dịch rồi so) và viết lại câu nào quá giống. Tool không chép nhạc, giọng, hình của mẫu, và chỉ vẽ được hai kiểu video ở trên.
 
+## Hình nhân vật từ ảnh
+
+Chỉ có ở kiểu người que. Trong tab "Nhân vật", bấm **Tạo từ ảnh** rồi chọn ảnh của bạn hoặc của người đã đồng ý. AI chọn kiểu tóc, râu, kính, mũ, quần áo, phụ kiện và màu có sẵn, tool vẽ ra người que. Hình giống ở những nét đó, không giống từng nét mặt. Sửa được từng phần, hoặc bấm **Tự chọn hình** để làm không cần ảnh. Bấm **Lưu để dùng lại** để dùng hình ở video khác. Ảnh chỉ nằm trong bộ nhớ lúc xử lý, gửi AI một lần rồi bỏ.
+
 ## Đăng YouTube
 
 Bấm "Nối kênh" trong mục YouTube và làm theo các bước để tạo Client ID của Google (một lần), rồi nối kênh. Quyền đăng nằm trong `data/youtube.json`, chỉ tài khoản của bạn trên máy đọc được.
@@ -146,7 +150,8 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `tuan.py`: báo cáo tuần.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `giong.py`: cách đọc từng câu, chỉnh tiếng và AI chọn.
-- `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
+- `nguoi.py`, `anh.py`: các phần của hình nhân vật, và đọc ảnh thành các phần đó.
+- `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que, `nguoi.js` là hình nhân vật riêng.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
 - `nhac.py`: tổng hợp nhạc nền, tiếng giật mình, trộn với giọng đọc.
 - `art.py`: tìm hình minh hoạ theo emoji, thêm vài hình tự vẽ.

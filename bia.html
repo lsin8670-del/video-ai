@@ -15,6 +15,7 @@ canvas, svg { display: block; }
 <script src="host.js"></script>
 <script src="stage.js"></script>
 <script src="story.js"></script>
+<script src="nguoi.js"></script>
 <script src="data.js"></script>
 </head>
 <body>
@@ -40,7 +41,7 @@ function put(pen, text, width, last = "#FFD02E") {
 function shoot(project, { text, scene }) {
   const [main, other] = scene.beats, look = b => project.cast.find(p => p.name === b.who).look, tall = b => SIZES[look(b)] || 1;
   const head = b => 948 + (tall(b) < .8 ? 16 : 0) - (b.do === "ngoi" ? 222 : look(b) === "ma" ? 303 : 265) * tall(b) * 1.36;   // tâm đầu
-  const wide = main && (main.do === "chi" || main.icon), both = other ? (tall(main) + tall(other)) / 2 : 0, gap = (main?.do === "chi" ? 250 : 172) * both;
+  const wide = main && (main.do === "chi" || main.icon), both = other ? (tall(main) + tall(other)) / 2 : 0, brim = scene.beats.some(b => ["non_la", "rong_vanh"].includes(project.cast.find(p => p.name === b.who).figure?.hat)), gap = (main?.do === "chi" ? 250 : brim ? 200 : 172) * both;   // vành rộng thì đứng xa nhau hơn để không che mắt
   const zoom = other ? Math.min((main.do === "chi" ? 2 : 2.35) / both, 480 / Math.abs(head(main) - head(other))) : main ? 2.9 / tall(main) : 1.2, x = main ? SLOTS[main.pos - 1] * W : W / 2, at = other ? main.do === "chi" ? 1170 : 1215 : wide ? 1490 : 1420;
   // Mặt người chính ở tầm giữa ảnh, hạ xuống nếu người kia cao hơn và bị cụt đầu.
   const down = main ? Math.max(440 - head(main) * zoom, other ? 290 - head(other) * zoom : -1e9) : -200;
