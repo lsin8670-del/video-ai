@@ -148,7 +148,7 @@ class Picture(test_stage.Stage):
         self.assertEqual(wrong, [])
         self.assertGreater(min(min(x) for x in got), 12)
 
-    def test_a_frame_depends_only_on_its_time(self):
+    def test_a_story_frame_depends_only_on_its_time(self):
         p = every()
         same = self.page.evaluate("""([p, tm]) => { const f = Stage.film(p, p.scenes.map(() => tm), "ngang"); f.draw(20); const a = f.svg.toDataURL(); f.draw(3); f.draw(20); return a === f.svg.toDataURL(); }""", [p, TIMING])
         self.assertTrue(same)
