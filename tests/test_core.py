@@ -11,6 +11,12 @@ from writer import clean, unsupported_numbers
 
 
 class Voice(unittest.TestCase):
+    def test_limit_is_told_in_vietnamese_time(self):
+        self.assertIn("lúc 13:40 giờ Việt Nam", writer._limit("You've hit your 5-hour limit · resets 6:40am (UTC)"))
+        self.assertIn("lúc 00:00 giờ Việt Nam", writer._limit("You've hit your weekly limit · resets 5pm (UTC)"))
+        self.assertIn("thử lại sau", writer._limit("You've hit your weekly limit"))
+        self.assertEqual(writer._limit("Invalid API key"), "")
+
     def test_custom_words_replace_whole_words_only(self):
         self.assertEqual(voice.pronounce("Ceph và Cephadm, Ceph.", {"Ceph": "Xép", "": "x"}), "Xép và Cephadm, Xép.")
 

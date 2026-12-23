@@ -199,6 +199,15 @@ Hình minh hoạ và nhân vật dẫn chuyện:
 {publish}"""
 
 
+def _limit(said):
+    """Câu báo hết lượt của Claude Code, đổi sang giờ Việt Nam. Lỗi khác thì trả về rỗng."""
+    if "hit your" not in said or "limit" not in said:
+        return ""
+    m = re.search(r"resets (\d+)(?::(\d+))?(am|pm) \(UTC\)", said)
+    when = f" Có lại lúc {(int(m[1]) % 12 + 12 * (m[3] == 'pm') + 7) % 24:02}:{m[2] or '00'} giờ Việt Nam." if m else " Hãy thử lại sau."
+    return "Tài khoản Claude trên máy chủ đã hết lượt dùng AI." + when + " Muốn dùng ngay thì nhập endpoint và API key khác trong Cài đặt."
+
+
 def _claude(system, content, model, schema=SCHEMA):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC", "POSSE"))}
     with tempfile.TemporaryDirectory() as cwd:
@@ -216,7 +225,7 @@ def _claude(system, content, model, schema=SCHEMA):
     except ValueError:
         raise WriterError("Claude Code không trả kết quả: " + (r.stderr or r.stdout).strip()[:300])
     if out.get("is_error"):
-        raise WriterError("Claude Code báo lỗi: " + str(out.get("result"))[:300])
+        raise WriterError(_limit(str(out.get("result"))) or "Claude Code báo lỗi: " + str(out.get("result"))[:300])
     return out.get("structured_output") or _json(out.get("result", ""))
 
 
