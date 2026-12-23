@@ -25,6 +25,7 @@ import bao
 import bia
 import binhluan
 import goiy
+import lich
 import phude
 import render
 import shorts
@@ -197,7 +198,7 @@ def busy(pid):
 def start(pid, kind, message, work):
     with project_lock:  # bấm hai lần liền nhau không được thành hai lượt đăng
         busy(pid)
-        job = jobs[pid] = {"kind": kind, "state": "running", "progress": 0, "message": message}
+        job = jobs[pid] = lich.Job(jobs, kind=kind, state="running", progress=0, message=message)
 
     def run():
         try:
@@ -1023,6 +1024,49 @@ def keep_comment_idea(cid: str, iid: str):
     return comments_of(cid)
 
 
+# ---------- lịch làm video ----------
+planner = lich.Planner(sys.modules[__name__])
+
+
+class Schedule(BaseModel):
+    on: bool
+    days: list[Annotated[int, Field(ge=0, le=6)]] = Field(max_length=7)
+    time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+@app.get("/api/lich")
+def schedules():
+    return planner.state()
+
+
+@app.put("/api/lich/{cid}")
+def set_schedule(cid: str, body: Schedule):
+    plan_of(cid) if body.on else channel_of(cid)
+    if body.on and not body.days:
+        raise HTTPException(422, "Hãy chọn ít nhất một ngày trong tuần.")
+    planner.set(cid, body.on, body.days, body.time)
+    return planner.state()
+
+
+@app.delete("/api/lich/{cid}/video/{pid}")
+def reject_video(cid: str, pid: str, xoa: bool = False):
+    """Không duyệt. Video vẫn nằm ở trang đầu, trừ khi người dùng chọn xoá."""
+    if not any(x["pid"] == pid for x in planner.waiting(cid)):
+        raise HTTPException(404, "Video này không còn chờ duyệt.")
+    busy(pid)
+    if xoa:
+        remove(pid)
+    planner.change(cid, lambda plan: plan.update(wait=[x for x in plan["wait"] if x["pid"] != pid]))
+    return planner.state()
+
+
+@app.delete("/api/lich/{cid}/loi/{day}")
+def dismiss_failure(cid: str, day: str):
+    channel_of(cid)
+    planner.change(cid, lambda plan: plan.update(failed=[x for x in plan["failed"] if x["date"] != day]))
+    return planner.state()
+
+
 # ---------- cắt Shorts ----------
 CUTS, cuts_lock = DATA / "cat", Lock()
 Frame = Literal["nen_mo", "day"]
@@ -1547,4 +1591,5 @@ if __name__ == "__main__":
             sys.exit(str(e))
         sys.exit("Đã đặt mật khẩu. Khởi động lại tool để áp dụng.")
     bao.watch(lambda: tiktok_file()["posts"])
+    planner.start()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

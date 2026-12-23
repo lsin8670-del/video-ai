@@ -81,6 +81,10 @@ Khi đăng có thể chọn **Hẹn giờ công khai**, YouTube tự mở video 
 - **Chấm kịch bản**: AI chấm 30 giây đầu, gợi ý câu viết lại và chỉ cảnh lê thê.
 - **Thống kê**: mỗi video có biểu đồ người xem ở lại và chỗ mất nhiều người nhất.
 
+## Lịch làm video
+
+**YouTube > Lịch**: chọn ngày và giờ cho từng kênh, mỗi ngày nhiều nhất một video. Tới giờ, tool lấy ý tưởng cũ nhất của kênh, làm video và ảnh bìa rồi để ở **Chờ duyệt**. Tool không tự đăng. Kênh có 2 video chờ duyệt thì lịch tạm dừng. Mặc định tắt.
+
 ## TikTok
 
 Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô tả riêng, lưu trong `data/tiktok.json` và `data/tiktok/`. Bấm "Xuất cho TikTok" ở một đoạn cắt hoặc ở video chọn đăng TikTok, AI viết mô tả rồi đưa vào hàng chờ. TikTok không cho công cụ cá nhân tự đăng công khai, nên nút "Mở TikTok để đăng" chép mô tả, tải video và mở trang đăng của TikTok.
@@ -102,6 +106,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `binhluan.py`: đọc và phân tích bình luận.
 - `goiy.py`: ý tưởng truyện và chấm kịch bản.
 - `phude.py`: dịch phụ đề.
+- `lich.py`: lịch làm video và danh sách chờ duyệt.
 - `stats.py`: số liệu kênh và video.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.

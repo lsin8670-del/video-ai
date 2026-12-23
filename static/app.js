@@ -139,7 +139,7 @@ function voicePick(lang, value, onchange, label, none) {
   return el("div", { className: "voice" }, pick, listen(async () => `/api/voices/${encodeURIComponent(pick.value || project.voice)}.wav`, "", "Nghe mẫu giọng này"));
 }
 
-const tubeTabs = here => el("nav", { className: "sub", "aria-label": "YouTube" }, [["kenh", "Kênh"], ["y-tuong", "Ý tưởng"], ["binh-luan", "Bình luận"], ["thong-ke", "Thống kê"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v)));
+const tubeTabs = here => el("nav", { className: "sub", "aria-label": "YouTube" }, [["kenh", "Kênh"], ["y-tuong", "Ý tưởng"], ["lich", "Lịch"], ["binh-luan", "Bình luận"], ["thong-ke", "Thống kê"]].map(([k, v]) => el("a", { href: "#" + k, "aria-current": k === here ? "page" : undefined }, v)));
 
 const waitingNow = () => tiktok.posts.filter(p => !p.posted && p.due && p.due * 1000 <= Date.now()).length;
 
@@ -654,6 +654,70 @@ function ownIdea(path, draw) {
       const list = await api(path, "POST", { title: title.value.trim(), plot: plot.value.trim() }); close(); draw(list); }))]; });
 }
 
+/* ---------- lịch làm video ---------- */
+const WEEK = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"], VN = "Asia/Ho_Chi_Minh";
+async function planPage() {
+  document.title = "Lịch - Xưởng video";
+  const waitBox = el("div", { className: "plans" }), planBox = el("div", { className: "plans" }), count = el("h2"), here = () => location.hash === "#lich" && waitBox.isConnected, drawn = new Map();
+  /* Chỉ vẽ lại thẻ có thay đổi, để video đang xem và chữ đang gõ không bị mất. */
+  const fill = (box, items, key, make, none) => { const old = drawn.get(box) || new Map(), now = new Map(items.map(x => { const k = JSON.stringify(key(x)); return [k, old.get(k) || make(x)]; })); drawn.set(box, now);
+    const next = now.size ? [...now.values()] : [none]; if (next.length !== box.children.length || next.some((n, i) => n !== box.children[i])) box.replaceChildren(...next); items.forEach((x, i) => next[i].say?.(x)); };
+  const show = got => {
+    if (!here()) return;
+    const nth = {}; got.cho.forEach(x => x.nth = nth[x.cid] = (nth[x.cid] ?? -1) + 1);
+    count.textContent = got.cho.length ? `Chờ duyệt (${got.cho.length})` : "Chờ duyệt";
+    fill(waitBox, got.cho, x => ({ ...x, nth: 0, chosen: 0, job: x.job && [x.job.state, x.job.message] }), approveCard, el("p", { className: "empty" }, "Chưa có video nào chờ duyệt."));
+    fill(planBox, got.kenh.map(c => ({ ...c, hieu: got.hieu })), c => ({ ...c, run: 0, next: 0, full: 0 }), scheduleCard, el("p", { className: "empty" }, "Chưa nối kênh nào. Vào ", el("a", { href: "#kenh" }, "Kênh"), " để nối."));
+  };
+  const load = async () => show(await api("/lich")), remove = async (path, done) => { show(await api("/lich/" + path, "DELETE")); toast(done); };
+  const run = r => el("div", { className: "stack", role: "status", style: "gap:8px" }, el("p", {}, r.message ? r.message + (r.title ? `: ${r.title}` : "") : r.error ? `Lần vừa rồi chưa được: ${r.error} Tool sẽ tự thử lại.` : "Đang chờ việc khác làm xong."), r.message && el("div", { className: "meter" + (r.progress ? "" : " idle") }, el("i", { style: r.progress ? `width:${r.progress * 100}%` : "" })));
+  function scheduleCard(c) {
+    const days = checks("Làm vào các ngày", WEEK, c.days.map(String)), time = el("input", { type: "time", value: c.time, required: true }), key = encodeURIComponent(c.id);
+    const put = async on => {
+      const want = { on, days: days.value().map(Number), time: time.value };
+      if (on && !want.days.length) throw new Error("Hãy chọn ít nhất một ngày trong tuần.");
+      if (!want.time) { time.focus(); throw new Error("Hãy chọn giờ."); }
+      show(await api("/lich/" + key, "PUT", want)); toast(!on ? "Đã tắt lịch." : c.on ? "Đã lưu lịch." : "Đã bật lịch.");
+    };
+    const turnOn = () => c.hieu ? put(true) : sheet("Trước khi bật lịch", close => [el("p", {}, "YouTube không bật kiếm tiền cho kênh đăng hàng loạt video na ná nhau. Hãy xem kỹ từng video, sửa cho mỗi video có điểm riêng rồi mới duyệt."),
+      el("p", {}, "Tool chỉ làm video rồi để ở mục Chờ duyệt. Không video nào được đăng khi bạn chưa bấm."), el("div", { className: "row end" }, button(null, "quiet", close, "Để sau"), working("check", "Đã hiểu, bật lịch", async () => { await put(true); close(); }))]);
+    const status = el("div"), say = c => status.replaceChildren(c.run ? run(c.run) : c.full ? el("p", { className: "warn" }, "Đang tạm dừng vì kênh có 2 video chờ duyệt. Duyệt hoặc bỏ bớt thì lịch chạy tiếp từ lượt sau.") : c.next ? el("p", {}, `Lượt tới: ${moment(c.next * 1000, VN)}, giờ Việt Nam.`) : "");
+    return Object.assign(el("article", { className: "card channel" }, el("div", { className: "row" }, el("h2", { className: "grow" }, c.title), el("span", { className: "hint" }, c.on ? "Đang bật" : "Đang tắt")), status, c.why && el("p", { className: "warn" }, c.why),
+      c.failed.map(x => el("div", { className: "warn row" }, el("span", { className: "grow" }, `${x.title ? x.title + ", lượt" : "Lượt"} ${moment(x.slot * 1000, VN)}: ${x.text}`), x.pid && el("a", { href: "#" + x.pid }, "Mở video"), button("close", "quiet", guard(() => remove(`${key}/loi/${x.date}`, "Đã ẩn.")), "", { title: "Ẩn báo lỗi này", "aria-label": "Ẩn báo lỗi này" }))),
+      c.topic ? [el("div", { className: "week" }, days.node, field("Giờ Việt Nam", time)), el("div", { className: "row" }, c.on ? [calm(working("save", "Lưu lịch", () => put(true))), button(null, "quiet", guard(() => put(false)), "Tắt lịch")] : working("check", "Bật lịch", turnOn))]
+        : el("p", { className: "hint" }, "Kênh này chưa đặt chủ đề. Vào ", el("a", { href: "#kenh" }, "Kênh"), ", bấm Sửa chủ đề trước.")), { say });
+  }
+  function approveCard(x) {
+    const file = `/api/projects/${x.pid}/files/`, zone = x.lang === "en" ? "America/New_York" : VN, busy = x.job?.state === "running", linked = !!x.channel, how = { when: "hen" };
+    const title = el("input", { value: x.title, maxLength: 100, disabled: busy }), kids = el("input", { type: "checkbox", disabled: busy }), name = "duyet" + groups++;
+    const when = whenBox("Công khai lúc", at19(zone) / 1000 + x.nth * 86400, t => t && zone !== VN ? `Tức ${moment(t, zone)} ở New York.` : ""), label = () => { when.node.hidden = how.when !== "hen"; go.lastChild.data = how.when === "hen" ? "Duyệt và hẹn đăng" : "Duyệt và đăng ngay"; };
+    const go = working("send", "Duyệt và hẹn đăng", async () => {
+      const at = how.when === "hen" ? when.value() : 0, name = title.value.trim();
+      if (!name) { title.focus(); throw new Error("Hãy đặt tên video."); }
+      if (how.when === "hen" && at * 1000 < Date.now() + 6e5) throw new Error("Giờ hẹn phải sau lúc này ít nhất 10 phút.");
+      if (name !== x.title) await api("/projects/" + x.pid, "PUT", { title: name, scenes: (await api("/projects/" + x.pid)).scenes });
+      await api(`/projects/${x.pid}/youtube`, "POST", { format: x.format, channel: x.cid, privacy: "public", kids: kids.checked, at }); await load();
+    });
+    const options = segment("Khi nào đăng", { hen: "Hẹn giờ", ngay: "Đăng ngay" }, "hen", v => { how.when = v; label(); });
+    label(); go.disabled = busy || !linked || !x.video;
+    const refuse = () => sheet("Không duyệt video này?", close => { const drop = (all, done) => guard(async () => { await remove(`${encodeURIComponent(x.cid)}/video/${x.pid}${all ? "?xoa=true" : ""}`, done); close(); });
+      return [el("p", {}, `"${x.title}" sẽ rời mục Chờ duyệt. Giữ lại thì vẫn sửa và đăng được từ trang đầu.`), el("div", { className: "row end" }, button(null, "quiet", close, "Đóng"), button("trash", "danger", drop(true, "Đã xoá video."), "Xoá hẳn"), button(null, "main", drop(false, "Đã chuyển về trang đầu."), "Giữ lại"))]; });
+    return el("article", { className: "card approve" },
+      el("div", { className: "stack" }, x.video && el("video", { controls: true, preload: "metadata", playsInline: true, src: `${file}${x.format}.mp4?v=${x.video.made}` }), x.video?.stale && el("p", { className: "warn" }, "Video này chưa có các thay đổi mới nhất. Mở để sửa rồi bấm Làm video."),
+        x.review && el("div", {}, el("p", {}, el("b", { className: "score" }, `${x.review.score}/10`), " cho 30 giây đầu", x.review.used > 0 && `, chấm trước khi thay ${x.review.used} câu theo gợi ý của AI`, ". ", x.review.verdict), x.review.slow.length > 0 && el("details", {}, el("summary", {}, `${x.review.slow.length} cảnh có thể nên cắt`), x.review.slow.map(s => el("p", { className: "hint" }, `Cảnh ${s.scene + 1}: ${s.why}`)))),
+        x.notes.map(n => el("p", { className: "warn" }, n))),
+      el("div", { className: "stack" }, el("p", { className: "hint" }, x.channel || "Kênh đã bị ngắt"), field("Tiêu đề", title),
+        x.covers.length > 0 && titled("Ảnh bìa", el("div", { className: "covers" }, x.covers.map((c, i) => el("label", { className: "cover" }, el("input", { type: "radio", name, checked: i === x.chosen, disabled: busy, "aria-label": `Chọn mẫu ${i + 1}: ${c.text}`, onchange: guard(() => api(`/projects/${x.pid}/cover`, "PUT", { chosen: i })) }), el("img", { src: `${file}bia-${i + 1}.jpg?v=${x.covered}`, alt: "", loading: "lazy" }))))),
+        x.video && longNote(x.video.seconds), titled("Khi nào đăng", options), when.node, el("label", { className: "check" }, kids, "Video dành cho trẻ em"),
+        !linked && el("p", { className: "warn" }, "Nối lại kênh trong mục Kênh thì mới đăng được."), x.job?.state === "failed" && el("p", { className: "warn", role: "alert" }, x.job.message), busy && el("p", { role: "status" }, x.job.message + "..."),
+        el("div", { className: "row" }, go, button("film", "", () => location.hash = x.pid, "Mở để sửa"), button(null, "quiet", refuse, "Không duyệt", { disabled: busy }))));
+  }
+  app.className = ""; app.replaceChildren(topBar("kenh"), el("main", { className: "home stats" }, tubeTabs("lich"), el("div", {}, el("h1", {}, "Lịch làm video"), el("p", { className: "hint" }, "Tới giờ, tool lấy một ý tưởng của kênh, viết kịch bản, làm video và ảnh bìa rồi để ở đây chờ bạn duyệt. Tool không tự đăng.")),
+    el("section", {}, count, waitBox), el("section", {}, el("h2", {}, "Lịch của từng kênh"), planBox)));
+  await load();
+  poll = setTimeout(async function again() { if (!here()) return; try { await load(); } catch (e) { toast(e.message); } if (here()) poll = setTimeout(again, 3000); }, 3000);
+}
+
 /* ---------- bình luận ---------- */
 async function commentsPage() {
   document.title = "Bình luận - Xưởng video"; tube = await api("/youtube");
@@ -924,6 +988,7 @@ async function route() {
     if (id === "thong-ke") { project = undefined; await statsPage(); return; }
     if (id === "binh-luan") { project = undefined; await commentsPage(); return; }
     if (id === "y-tuong") { project = undefined; await ideasPage(); return; }
+    if (id === "lich") { project = undefined; await planPage(); return; }
     if (id === "tiktok") { project = undefined; await tiktokPage(); return; }
     if (id === "kenh") { project = undefined; await channelsPage(); return; }
     if (id === "cat") { project = undefined; await cutsPage(); return; }

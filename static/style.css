@@ -200,3 +200,7 @@ dialog form, #youtube[open] { display: grid; gap: 16px; } #youtube { width: min(
 .points details { padding: 0; border: 0; } .wishes { align-items: start; }
 /* báo tin Telegram */
 #telegram-part { display: grid; justify-items: start; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); } .steps { display: grid; gap: 7px; padding-left: 20px; } .tells { display: grid; } .sends { margin-left: auto; } .people { display: grid; gap: 8px; padding: 0; list-style: none; } .people:empty { display: none; } .people li { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; } .people button { flex: none; }
+/* lịch làm video */
+.approve { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px 24px; align-items: start; margin-top: 16px; } .approve video { display: block; width: 100%; max-height: 70vh; border-radius: 10px; background: #000; } .approve p { margin: 0; overflow-wrap: anywhere; }
+.approve .covers { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 3px; margin-top: 6px; } .approve details { margin-top: 12px; } .plans > .empty { margin-top: 16px; } .week { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 10px 20px; align-items: end; }
+@media (max-width: 960px) { .approve, .week { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 480px) { .sub { flex-wrap: wrap; gap: 2px; } .sub a { padding: 7px 9px; } }
