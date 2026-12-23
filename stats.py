@@ -119,10 +119,10 @@ def retention(client, c, video):
         raise youtube.YouTubeError("Không tìm thấy video này trên kênh.")
     d, h, m, s = (int(x or 0) for x in re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", items[0]["contentDetails"]["duration"]).groups())
     length = d * 86400 + h * 3600 + m * 60 + s
-    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
-    rows = _report(token, date(2005, 2, 14), today, "audienceWatchRatio", dimensions="elapsedVideoTimeRatio", filters="video==" + video) or []
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()  # Google chỉ có số liệu từ sau 1/7/2008, mỗi điểm là cuối một khoảng
+    rows = _report(token, date(2009, 1, 1), today, "audienceWatchRatio", dimensions="elapsedVideoTimeRatio", filters="video==" + video) or []
     points = [{"at": round(r["elapsedVideoTimeRatio"] * length, 1), "left": round(r["audienceWatchRatio"] * 100, 1)} for r in sorted(rows, key=lambda r: r["elapsedVideoTimeRatio"])]
-    falls = sorted(({"at": b["at"], "lost": round(a["left"] - b["left"], 1)} for a, b in zip(points, points[1:])), key=lambda x: -x["lost"])
+    falls = sorted(({"at": a["at"], "lost": round(a["left"] - b["left"], 1)} for a, b in zip(points, points[1:])), key=lambda x: -x["lost"])
     drops = []
     for x in falls:  # ba chỗ cách nhau, không lấy ba điểm liền nhau của cùng một dốc
         if len(drops) < 3 and x["lost"] >= 1 and all(abs(x["at"] - y["at"]) > length * .05 for y in drops):
