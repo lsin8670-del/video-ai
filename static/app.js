@@ -862,6 +862,7 @@ async function statsPage(fresh) {
       segment("Khoảng thời gian", RANGES, days, v => { localStorage.range = v; statsPage().catch(e => toast(e.message)); }), button("again", "quiet", guard(() => statsPage(true)), "Cập nhật")),
     !all.length && el("p", { className: "empty" }, "Chưa nối kênh nào. Vào ", el("a", { href: "#kenh" }, "Kênh"), " để nối."),
     shown.map(problem),
+    all.length > 0 && weekCard(),
     ready.length > 0 && [el("div", { className: "tiles" }, tile("Doanh thu ước tính", paid.length ? dollars(totals(paid.map(c => c.earned))) : "Chưa có", totals(paid.map(c => c.earned)), totals(paid.map(c => c.earned_before))), tile("Lượt xem", short(sum("views")), sum("views"), sum("views", "before")),
       tile("Giờ xem", short(sum("minutes") / 60), sum("minutes"), sum("minutes", "before")), tile("Người đăng ký mới", whole(sum("gained") - sum("lost")), 0, 0), ready.length === 1 && tile("Xem được trung bình", Math.round(ready[0].total.percent) + "%", ready[0].total.percent, ready[0].before.percent)),
       section(`Lượt xem ${step}`, chart(spans(line, d => d.views), { label: "Lượt xem", color: BLUE })), paid.length > 0 && section(`Doanh thu ước tính ${step}`, chart(spans(line, d => d.earned), { label: "Doanh thu", color: AQUA, money: true, bars: true }))],
@@ -871,6 +872,52 @@ async function statsPage(fresh) {
       section("Người xem ở đâu", Object.keys(places).length ? meters(Object.entries(places).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [country(k), v]), BLUE) : el("p", { className: "empty" }, "Chưa có lượt xem."))),
     waiting.length > 0 && el("section", { className: "stack" }, el("h2", {}, "Đường tới kiếm tiền"), el("p", { className: "hint" }, "Cần đủ người đăng ký và một trong hai mục còn lại. YouTube tính theo lượt hợp lệ nên số trong YouTube Studio có thể thấp hơn. Từ 1/2/2027 mức giờ xem và lượt xem Shorts tăng gấp đôi."), el("div", { className: "goals" }, waiting.map(steps))),
     ready.length > 0 && el("p", { className: "hint" }, `YouTube tính số liệu trễ 2-3 ngày. Doanh thu là ước tính, số cuối cùng nằm trong AdSense. Cập nhật lúc ${new Date(Math.min(...ready.map(c => c.at)) * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}.`)));
+}
+
+/* ---------- báo cáo tuần ---------- */
+const MONDAYS = "Tool tự làm báo cáo lúc 8 giờ sáng thứ hai.";
+/* Tóm tắt báo cáo mới nhất ở trang Thống kê, tự tải để không bắt cả trang chờ */
+function weekCard() {
+  const box = el("section", { className: "card stack report" }, el("h2", {}, "Báo cáo tuần"));
+  const fill = got => { const r = got.items[0], busy = got.job?.state === "running";
+    box.append(r ? el("p", { className: "hint" }, `${r.days}, so với 7 ngày trước đó.`) : el("p", { className: "hint" }, `Chưa có báo cáo nào. ${MONDAYS}`), ...got.brief.map(t => el("p", {}, t)),
+      el("div", { className: "row" }, r && button(null, "main", () => location.hash = "thong-ke/" + r.id, "Xem báo cáo"), button("again", "", guard(async () => { if (!busy) await api("/bao-cao", "POST"); location.hash = "thong-ke/tuan"; }), busy ? "Đang làm báo cáo" : "Làm báo cáo ngay"))); };
+  api("/bao-cao").then(fill).catch(e => box.append(el("p", { className: "error" }, e.message)));
+  return box;
+}
+function weekOf(c) {
+  const part = (title, ...kids) => el("section", { className: "card stack" }, el("h3", {}, title), ...kids), film = v => el("div", {}, el("a", { href: "https://youtu.be/" + v.id, target: "_blank", rel: "noopener" }, v.title), v.posted && el("span", { className: "hint" }, "Đăng " + v.posted));
+  const films = list => table(["Video", "Tuần này", "Tuần trước"], list.map(v => [film(v), el("div", {}, v.now, v.change && el("span", { className: "hint" }, v.change)), v.before || "-"]));
+  const goals = c.goal.length > 0 && part("Đường tới kiếm tiền", c.goal.map(g => el("div", { className: "goal" }, el("div", { className: "row" }, el("span", { className: "grow" }, g.name), el("span", { className: "hint" }, `${g.now} / ${g.need}`)), el("div", { className: "meter" }, el("i", { style: `width:${g.part}%` })), el("p", { className: "hint" }, g.left === "0" ? "Đã đủ" : `Còn thiếu ${g.left}`))), el("p", { className: "hint" }, "Cần đủ người đăng ký và một trong hai mục còn lại."));
+  return el("section", { className: "report" }, el("h2", {}, c.title),
+    c.line && el("div", { className: "card notice" }, el("p", { className: "grow" }, c.line), c.fix === "noi" && button("tube", "main", reconnect(c), "Nối lại"), c.fix === "api" && el("a", { className: "link", href: "https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", target: "_blank", rel: "noopener" }, "Mở trang bật API")),
+    c.note && el("p", { className: "warn" }, c.note),
+    c.sums.length > 0 && el("div", { className: "tiles" }, c.sums.map(s => el("div", { className: "tile" }, el("span", {}, s.name), el("b", {}, s.now), s.change && el("span", { className: "hint " + (s.good > 0 ? "up" : s.good < 0 ? "down" : "") }, s.change[0].toUpperCase() + s.change.slice(1)), el("span", { className: "hint" }, "Tuần trước " + s.before)))),
+    c.tips.length > 0 && part("Việc nên làm tuần này", el("div", { className: "advice" }, c.tips.map(t => el("article", {}, el("p", {}, t.text), el("p", { className: "hint" }, "Dựa vào: " + t.basis)))), el("p", { className: "hint" }, "AI viết gợi ý từ các số trong báo cáo. AI chưa xem video và không biết vì sao số thay đổi.")),
+    c.best.length > 0 && part("Xem nhiều nhất", films(c.best)), c.falling.length > 0 && part("Giảm nhiều nhất", films(c.falling)),
+    c.leave && part("Người xem bỏ đi ở đâu", el("p", {}, `Trong video xem nhiều nhất tuần, "${c.leave.title}". Tính từ ngày đăng, không riêng tuần này.`), c.leave.drops.length ? el("div", { className: "advice" }, c.leave.drops.map(d => el("article", {}, el("p", {}, el("b", {}, d.at), ` mất ${d.lost} người xem`), d.line && el("p", { className: "hint" }, `Đang đọc: "${d.line}"`)))) : el("p", { className: "hint" }, "YouTube chưa có đủ lượt xem để biết, hoặc không có chỗ nào mất nhiều người.")),
+    goals, c.paid && el("p", { className: "hint" }, "Kênh đã bật kiếm tiền. Doanh thu là ước tính, số cuối cùng nằm trong AdSense."));
+}
+async function weekPage(rid) {
+  document.title = "Báo cáo tuần - Xưởng video"; tube = await api("/youtube");
+  const here = () => location.hash === "#thong-ke/" + rid, day = d => new Date(d + "T00:00").toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "numeric" });
+  const make = guard(async () => { const got = await api("/bao-cao", "POST"); if (rid === "tuan") draw(got); else location.hash = "thong-ke/tuan"; });
+  const draw = got => {
+    if (!here()) return;
+    clearTimeout(poll);
+    const { items, job } = got, r = items.find(x => x.id === rid) || items[0], busy = job?.state === "running", problem = job?.state === "failed" ? job.message : got.failed;
+    app.className = ""; app.replaceChildren(topBar("kenh"), el("main", { className: "home stats" }, tubeTabs("thong-ke"), el("a", { className: "crumb", href: "#thong-ke" }, icon("back"), "Thống kê"),
+      el("div", { className: "row heads" }, el("h1", { className: "grow" }, "Báo cáo tuần"), items.length > 1 && select(Object.fromEntries(items.map(x => ["t" + x.id, x.days])), "t" + r.id, e => { location.hash = "thong-ke/" + e.target.value.slice(1); }, { "aria-label": "Tuần" }), button("again", "", make, "Làm báo cáo ngay", { disabled: busy || !tube.channels.length })),
+      r && el("p", { className: "hint" }, `Số liệu từ ${day(r.from)} tới ${day(r.to)}, so với ${day(r.was_from)} tới ${day(r.was_to)}. YouTube tính trễ 2-3 ngày nên những ngày sau đó chưa có trong báo cáo. Ngày tính theo giờ California. Làm lúc ${new Date(r.at * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}, lần tới ${moment(got.next * 1000)}.`),
+      busy && el("div", { className: "card stack", role: "status" }, el("p", {}, job.message), el("div", { className: "meter" + (job.progress ? "" : " idle") }, el("i", { style: `width:${job.progress * 100}%` }))),
+      problem && !busy && el("p", { className: "warn", role: "alert" }, problem),
+      r ? r.channels.map(weekOf) : !busy && el("p", { className: "empty" }, tube.channels.length ? `Chưa có báo cáo nào. ${MONDAYS}` : ["Chưa nối kênh nào. Vào ", el("a", { href: "#kenh" }, "Kênh"), " để nối."])));
+    if (busy) poll = setTimeout(async function again() {
+      try { const next = await api("/bao-cao"); if (!here()) return; if (next.job?.state !== "running") { draw(next); return; } const box = document.querySelector("[role=status].card"), bar = box?.querySelector(".meter"); if (bar) { box.firstChild.textContent = next.job.message; bar.classList.toggle("idle", !next.job.progress); bar.firstChild.style.width = next.job.progress * 100 + "%"; } } catch (e) { toast(e.message); }
+      if (here()) poll = setTimeout(again, 1500);
+    }, 1500);
+  };
+  draw(await api("/bao-cao")); scrollTo(0, 0);
 }
 
 /* ---------- TikTok, tách hẳn với YouTube ---------- */
@@ -924,7 +971,7 @@ function markPosted(p, keep) {
 }
 
 /* ---------- báo tin Telegram ---------- */
-const TELLS = { xong: "Video làm xong hoặc đăng xong", loi: "Làm hoặc đăng video bị lỗi", tiktok: "Tới giờ đăng TikTok", duyet: "Video chờ bạn duyệt", canh_bao: "Cảnh báo khác" };
+const TELLS = { xong: "Video làm xong hoặc đăng xong", loi: "Làm hoặc đăng video bị lỗi", tiktok: "Tới giờ đăng TikTok", duyet: "Video chờ bạn duyệt", canh_bao: "Cảnh báo khác", tuan: "Báo cáo tuần, sáng thứ hai" };
 const openTelegram = guard(async () => {
   let t = await api("/telegram"), wait;
   sheet("Báo tin Telegram", close => {
@@ -1012,6 +1059,7 @@ async function route() {
     if (!voices.length) [voices, tube, tiktok, account] = await Promise.all([api("/voices"), api("/youtube"), api("/tiktok"), api("/account"), Stage.ready()]);
     nearby.disconnect();
     if (!id) { project = undefined; await home(); return; }
+    if (id.startsWith("thong-ke/")) { project = undefined; await weekPage(id.slice(9)); return; }
     if (id === "thong-ke") { project = undefined; await statsPage(); return; }
     if (id === "binh-luan") { project = undefined; await commentsPage(); return; }
     if (id === "y-tuong") { project = undefined; await ideasPage(); return; }

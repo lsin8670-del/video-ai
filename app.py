@@ -32,6 +32,7 @@ import render
 import shorts
 import stats
 import tiktok
+import tuan
 import tucat
 import voice
 import writer
@@ -628,6 +629,7 @@ def youtube_client(body: Client):
             y["channels"] = []  # quyền của kênh chỉ dùng được với đúng client đã xin
         y["client"] = body.model_dump()
     change_youtube(change)
+    weekly.prune()
     return youtube_state()
 
 
@@ -682,6 +684,7 @@ def youtube_forget(cid: str):
     change_youtube(lambda y: y.update(channels=[c for c in y["channels"] if c["id"] != cid]))
     with comments_lock:  # gỡ kênh thì không giữ bình luận của người xem kênh đó
         store(DATA / "binh-luan.json", {k: v for k, v in comments_file().items() if k != cid})
+    weekly.prune()
     return youtube_state()
 
 
@@ -1109,6 +1112,21 @@ def dismiss_failure(cid: str, day: str):
     channel_of(cid)
     planner.change(cid, lambda plan: plan.update(failed=[x for x in plan["failed"] if x["date"] != day]))
     return planner.state()
+
+
+# ---------- báo cáo tuần ----------
+weekly = tuan.Weekly(sys.modules[__name__])
+
+
+@app.get("/api/bao-cao")
+def reports():
+    return weekly.state()
+
+
+@app.post("/api/bao-cao")
+def report_now():
+    weekly.press()
+    return weekly.state()
 
 
 # ---------- cắt Shorts ----------
@@ -1578,6 +1596,7 @@ class Kinds(BaseModel):
     tiktok: bool = True
     duyet: bool = True
     canh_bao: bool = True
+    tuan: bool = True
 
 
 @app.exception_handler(bao.BaoError)
@@ -1636,4 +1655,5 @@ if __name__ == "__main__":
         sys.exit("Đã đặt mật khẩu. Khởi động lại tool để áp dụng.")
     bao.watch(lambda: tiktok_file()["posts"])
     planner.start()
+    weekly.start()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

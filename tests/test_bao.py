@@ -106,7 +106,7 @@ class Bao(unittest.TestCase):
 
     def test_switches(self):
         self.join(); got = self.call("PUT", "/kinds", {"xong": False})["kinds"]
-        self.assertEqual(got, {"xong": False, "loi": True, "tiktok": True, "duyet": True, "canh_bao": True})
+        self.assertEqual(got, {"xong": False, "loi": True, "tiktok": True, "duyet": True, "canh_bao": True, "tuan": True})
         bao.tell("xong", "Tắt"); bao.tell("duyet", "Bật"); self.assertEqual(len(self.sent()), 1)
         self.assertTrue(self.call("PUT", "/kinds", {"xong": True})["kinds"]["xong"])
 

@@ -45,6 +45,8 @@ Cập nhật: `git pull && ./cai-dat.sh`. Mang video cũ sang máy khác: chép 
 
 Tab "Thống kê" trong mục YouTube hiện lượt xem, giờ xem, doanh thu, video và quốc gia xem nhiều nhất của từng kênh, kèm mức còn thiếu để được bật kiếm tiền. Cần bật [YouTube Analytics API](https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com) trong dự án Google Cloud và cho phép quyền xem số liệu khi nối kênh.
 
+**Báo cáo tuần**: 8 giờ sáng thứ hai, tool so 7 ngày mới nhất đã có đủ số với 7 ngày trước đó cho từng kênh: lượt xem, giờ xem, người đăng ký, doanh thu, video lên và xuống, chỗ người xem bỏ đi. Số do tool tính, AI chỉ viết 2-4 việc nên làm và ghi rõ dựa vào số nào. Dưới 100 lượt xem mỗi tuần thì tool không kết luận. Báo cáo nằm trong "Thống kê", giữ 12 bản, và có tin tóm tắt qua Telegram.
+
 ## Dịch Anh - Việt
 
 Trong "Video và đăng", bấm "Dịch sang tiếng Anh" hoặc "Dịch sang tiếng Việt" để có một video mới bằng ngôn ngữ kia, giữ nguyên cảnh và diễn xuất. Video gốc không đổi.
@@ -98,7 +100,7 @@ Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô
 
 ## Báo tin Telegram
 
-Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: tạo bot bằng @BotFather, dán token, bấm Start trong bot rồi xác nhận tên mình. Tool nhắn khi video làm xong, đăng xong, bị lỗi hoặc tới giờ đăng TikTok. Bot chỉ gửi cho người đã xác nhận và không nhận lệnh. Token nằm trong `data/telegram.json`, chỉ tài khoản của bạn trên máy đọc được. Tin có link mở đúng trang khi tool chạy với `VIDEO_TOOL_URL`.
+Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: tạo bot bằng @BotFather, dán token, bấm Start trong bot rồi xác nhận tên mình. Tool nhắn khi video làm xong, đăng xong, bị lỗi, tới giờ đăng TikTok hoặc có báo cáo tuần. Bot chỉ gửi cho người đã xác nhận và không nhận lệnh. Token nằm trong `data/telegram.json`, chỉ tài khoản của bạn trên máy đọc được. Tin có link mở đúng trang khi tool chạy với `VIDEO_TOOL_URL`.
 
 ## Mã nguồn
 
@@ -115,6 +117,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `phude.py`: dịch phụ đề.
 - `lich.py`: lịch làm video và danh sách chờ duyệt.
 - `stats.py`: số liệu kênh và video.
+- `tuan.py`: báo cáo tuần.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.

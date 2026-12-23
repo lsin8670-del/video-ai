@@ -13,7 +13,7 @@ from time import sleep, time as now
 from urllib.parse import quote, urlsplit
 
 API = "https://api.telegram.org"
-KINDS = {"xong": "Xong", "loi": "Có lỗi", "tiktok": "Nhắc đăng TikTok", "duyet": "Chờ bạn duyệt", "canh_bao": "Cảnh báo"}
+KINDS = {"xong": "Xong", "loi": "Có lỗi", "tiktok": "Nhắc đăng TikTok", "duyet": "Chờ bạn duyệt", "canh_bao": "Cảnh báo", "tuan": "Báo cáo tuần"}
 LIMIT = 10  # giây cho mỗi lần chờ Telegram
 WAITS = (2, 10, 30)  # nghỉ giữa các lần gửi lại khi Telegram không nói phải đợi bao lâu
 LONGEST = 900  # bị bảo đợi lâu hơn thế này thì bỏ tin
@@ -164,7 +164,7 @@ def _message(kind, text, link):
 
 
 def tell(kind, text, link=""):
-    """kind: xong, loi, tiktok, duyet hoặc canh_bao. link là phần sau dấu # của trang. Không bao giờ ném lỗi."""
+    """kind: xong, loi, tiktok, duyet, canh_bao hoặc tuan. link là phần sau dấu # của trang. Không bao giờ ném lỗi."""
     try:
         path = _path()
         s = _read(path)
