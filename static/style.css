@@ -200,6 +200,8 @@ dialog form, #youtube[open] { display: grid; gap: 16px; } #youtube { width: min(
 .points details { padding: 0; border: 0; } .wishes { align-items: start; }
 /* báo cáo tuần */
 .report { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); } .report > h2, .report p { overflow-wrap: anywhere; } .report + .report { margin-top: 20px; padding-top: 28px; border-top: 1px solid var(--line); } .stats .crumb { margin-bottom: -10px; } .report td .hint { white-space: nowrap; }
+.answers { display: grid; } .answers article { padding: 16px 0; border-top: 1px solid var(--line); } .answers h3 { margin-bottom: 12px; } .answers .stack { gap: 8px; } .answers p { overflow-wrap: anywhere; } .answers .source { color: var(--text); } .answers textarea { field-sizing: content; } .answers .row a { font-size: 14px; }
+.answer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px 28px; align-items: start; } @media (max-width: 960px) { .answer { grid-template-columns: minmax(0, 1fr); } }
 /* báo tin Telegram */
 #telegram-part { display: grid; justify-items: start; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); } .steps { display: grid; gap: 7px; padding-left: 20px; } .tells { display: grid; } .sends { margin-left: auto; } .people { display: grid; gap: 8px; padding: 0; list-style: none; } .people:empty { display: none; } .people li { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; } .people button { flex: none; }
 /* lịch làm video */

@@ -33,9 +33,9 @@ REASONS["forbidden"] = REASONS["insufficientPermissions"]
 LINK = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|info|xyz|top|shop|site|online|ru|vn|io|gg|ly|me)\b(?:/\S*)?", re.I)
 
 
-def _page(auth, params):
+def _page(auth, params, what="commentThreads"):
     for wait in (2, 5, 0):
-        code, _, body = youtube._send(youtube.API + "commentThreads?" + urllib.parse.urlencode(params), headers=auth, timeout=30)
+        code, _, body = youtube._send(youtube.API + what + "?" + urllib.parse.urlencode(params), headers=auth, timeout=30)
         if code == 200:
             return json.loads(body)
         try:

@@ -36,12 +36,16 @@ REASONS = {
 }
 
 
+spent = lambda url, writing: None  # app.py gắn vào để đếm hạn mức đã dùng
+
+
 class YouTubeError(Exception):
     reason = ""  # mã lỗi của Google
 
 
 def _send(url, data=None, headers=None, method=None, timeout=60):
     """Trả về (mã, header, nội dung), kể cả khi mã báo lỗi. Rớt mạng thì mã là 0."""
+    spent(url, data is not None)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, data, headers or {}, method=method), timeout=timeout) as r:
             return r.status, r.headers, r.read()

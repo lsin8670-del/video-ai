@@ -765,19 +765,68 @@ async function commentsPage() {
     el("section", {}, el("h2", {}, "Nội dung nên làm tiếp"), r.ideas.length ? el("div", { className: "accounts wishes" }, r.ideas.map(x => el("article", { className: "card channel" }, el("h2", {}, x.title), el("p", {}, x.hook), because(x), el("details", {}, el("summary", {}, "Cốt truyện"), el("p", { className: "source" }, x.plot)),
       el("div", { className: "row" }, x.kept ? el("p", {}, "Đã có trong ", el("a", { href: "#y-tuong" }, "Ý tưởng")) : calm(working("plus", "Thêm vào Ý tưởng", async () => draw(await api(`${path}/ideas/${x.id}`, "POST")))))))) : el("p", { className: "hint" }, "Chưa đủ người nói cùng một ý để gợi ý nội dung mới.")),
     r.fixes.length > 0 && section("Nên làm khác đi ở video tới", el("div", { className: "advice" }, r.fixes.map(x => el("article", {}, el("p", {}, x.text), because(x)))))]; };
+  const answers = c.more && repliesPart(c);
   const draw = got => {
     if (!here()) return;
     clearTimeout(poll);
     const { last, job } = got, busy = job?.state === "running", go = working("again", last ? "Phân tích lại" : "Phân tích bình luận", async () => draw(await api(path, "POST"))); go.disabled = busy || !c.more;
     frame(el("div", { className: "row heads" }, el("h1", { className: "grow" }, "Bình luận"), tube.channels.length > 1 && select(Object.fromEntries(tube.channels.map(x => [x.id, x.title])), c.id, e => { localStorage.thinking = e.target.value; commentsPage().catch(x => toast(x.message)); }, { "aria-label": "Kênh" }), go),
-      c.more ? el("p", { className: "hint" }, last ? `Phân tích lúc ${new Date(last.at * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}. Tool chỉ đọc, không trả lời hay xoá bình luận nào.` : "AI đọc bình luận trên mọi video của kênh, tìm điều nhiều người thích, chê, muốn xem rồi gợi ý nội dung mới. Tool chỉ đọc, không trả lời hay xoá bình luận nào.")
+      c.more ? el("p", { className: "hint" }, last ? `Phân tích lúc ${new Date(last.at * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}.` : "AI đọc bình luận trên mọi video của kênh, tìm điều nhiều người thích, chê, muốn xem rồi gợi ý nội dung mới.")
         : el("div", { className: "card notice" }, el("div", { className: "grow" }, el("b", {}, c.title), el("p", { className: "hint" }, "Kênh này nối từ trước nên chưa cho đọc bình luận. Nối lại một lần và đánh dấu đủ các quyền Google hỏi.")), button("tube", "main", reconnect(c), "Nối lại")),
       busy && el("div", { className: "card stack", role: "status" }, el("p", {}, job.message + (job.progress ? "" : "...")), el("div", { className: "meter" + (job.progress ? "" : " idle") }, el("i", { style: job.progress ? `width:${job.progress * 100}%` : "" })), el("p", { className: "hint" }, "Vài trăm bình luận mất vài phút. Bạn có thể sang mục khác rồi quay lại.")),
-      job?.state === "failed" && el("p", { className: "warn", role: "alert" }, job.message),
+      job?.state === "failed" && el("p", { className: "warn", role: "alert" }, job.message), answers && answers.node,
       last ? result(last) : !busy && c.more && job?.state !== "failed" && el("p", { className: "empty" }, "Chưa phân tích lần nào."));
     if (busy) poll = setTimeout(async function again() { try { const next = await api(path); if (!here()) return; if (next.job?.state !== "running") { draw(next); return; } const line = document.querySelector("[role=status] p"), bar = document.querySelector(".stats .meter"); if (line && bar) { line.textContent = next.job.message; bar.classList.toggle("idle", !next.job.progress); bar.firstChild.style.width = next.job.progress ? next.job.progress * 100 + "%" : ""; } } catch (e) { toast(e.message); } if (here()) poll = setTimeout(again, 1500); }, 1500);
   };
   draw(await api(path));
+  if (answers && here()) await answers.load();
+}
+
+/* ---------- trả lời bình luận ---------- */
+const typed = new Map(), REPLIED = { gui: "Đã gửi trả lời.", co_san: "Kênh đã trả lời bình luận này rồi nên tool không gửi thêm.", khong_ro: "Google chưa cho biết đã nhận câu này chưa.", cho: "YouTube chưa thấy câu này. Đợi khoảng 5 phút rồi kiểm tra lại.", mo_lai: "Lần trước không tới. Bạn gửi lại được." };
+function repliesPart(c) {
+  const path = "/replies/" + encodeURIComponent(c.id), node = el("section", { className: "card stack" }), ago = t => new Date(t * 1000).toLocaleDateString("vi-VN"), cards = new Map();
+  let again;
+  const act = async (way, method, body) => {  // hỏng thì vẫn vẽ lại, để thấy lý do ở đúng bình luận đó
+    try { const got = await api(path + way, method, body); if (got.result) toast(REPLIED[got.result]); draw(got); return got; }
+    catch (e) { try { draw(await api(path)); } catch { } throw e; }
+  };
+  const seen = x => el("a", { href: `https://www.youtube.com/watch?v=${encodeURIComponent(x.video)}&lc=${encodeURIComponent(x.id)}`, target: "_blank", rel: "noopener" }, "Mở trên YouTube");
+  function card(x, busy) {
+    const at = "/" + encodeURIComponent(x.id), unclear = x.state === "khong_ro", locked = !!x.state || x.gone;
+    const text = el("textarea", { name: x.id, rows: 2, maxLength: 1000, value: typed.get(x.id) ?? x.reply, disabled: locked, "aria-label": "Câu trả lời cho " + x.who, placeholder: x.flag ? "Tự viết câu trả lời." : "Tự viết, hoặc để AI soạn.", oninput: () => { typed.set(x.id, text.value); say(); } });
+    const meaning = el("p", { className: "hint" }, "Dịch: " + x.reply_vi), say = () => meaning.hidden = !x.reply_vi || text.value !== x.reply; say();
+    const send = calm(working("send", "Gửi trả lời", async () => { const words = text.value.trim(); if (!words) { text.focus(); throw new Error("Hãy viết câu trả lời trước."); } await act("/send" + at, "POST", { text: words }); typed.delete(x.id); }));
+    const write = el("div", { className: "stack", hidden: !!x.flag && !typed.get(x.id) && !x.reply && !x.state }, text, meaning);
+    const own = x.flag && write.hidden && button(null, "quiet", () => { write.hidden = false; own.replaceWith(send); text.focus(); }, "Tự viết trả lời");
+    return el("article", { className: "answer" },
+      el("div", { className: "stack" }, el("p", { className: "hint" }, el("b", {}, x.who || "Người xem"), `, ${ago(x.at)}${x.title ? ", " + x.title : ""}`), el("p", { className: "source" }, x.text), x.vi && el("p", { className: "hint" }, "Dịch: " + x.vi)),
+      el("div", { className: "stack" }, x.flag && el("p", { className: "warn" }, el("b", {}, x.flag + ". "), x.why), unclear && el("p", { className: "warn" }, "Chưa rõ câu này đã lên YouTube chưa. Tool không gửi lại để khỏi trùng."), x.error && el("p", { className: "warn" }, x.error), write,
+        el("div", { className: "row" }, unclear ? calm(working("again", "Kiểm tra lại", () => act("/check" + at, "POST"))) : x.state ? el("span", { className: "hint" }, "Đang gửi...") : !x.gone && (own || send),
+          !x.flag && !locked && button("again", "quiet", guard(async () => { typed.delete(x.id); await act("/draft", "POST", { ids: [x.id] }); }), x.reply ? "Soạn lại" : "AI soạn", { disabled: busy }), el("span", { className: "grow" }), !x.gone && seen(x), !x.state && button("close", "quiet", guard(async () => { await act(at, "DELETE"); typed.delete(x.id); }), "Bỏ qua"))));
+  }
+  const list = (items, busy) => items.map(x => { const key = JSON.stringify([x, busy]), old = cards.get(x.id); if (old?.key === key) return old.node; const node = card(x, busy); cards.set(x.id, { key, node }); return node; });
+  function draw(got) {
+    clearTimeout(again);
+    const { items, job, quota } = got, busy = job?.state === "running", mine = items.filter(x => x.flag), open = items.filter(x => !x.flag), blank = open.filter(x => !x.reply && !x.kind && !x.state && !x.gone), left = Math.max(0, Math.floor((quota.limit - quota.used) / quota.each));
+    const at = document.activeElement, keep = node.contains(at) && at.tagName === "TEXTAREA" && [at.selectionStart, at.selectionEnd];
+    const read = working("again", "Đọc bình luận mới", () => act("/read", "POST")), write = working(null, `AI soạn ${whole(blank.length)} câu`, () => act("/draft", "POST", { ids: [] })); read.disabled = write.disabled = busy;
+    node.replaceChildren(...[el("div", { className: "row" }, el("h2", { className: "grow" }, "Trả lời bình luận"), blank.length ? calm(read) : read, blank.length > 0 && write),
+      el("p", { className: "hint" }, "AI chỉ soạn nháp. Không câu nào được gửi khi bạn chưa bấm Gửi trả lời ở đúng câu đó."),
+      busy && el("div", { className: "stack", role: "status" }, el("p", {}, job.message + (job.progress ? "" : "...")), el("div", { className: "meter" + (job.progress ? "" : " idle") }, el("i", { style: job.progress ? `width:${job.progress * 100}%` : "" }))),
+      job?.state === "failed" && el("p", { className: "warn", role: "alert" }, job.message),
+      got.at > 0 && !items.length && el("p", { className: "empty" }, "Không còn bình luận nào chờ trả lời trong 4 tuần qua."),
+      open.length > 0 && el("div", { className: "answers" }, el("h3", {}, `Chờ trả lời (${open.length})`), list(open, busy)),
+      mine.length > 0 && el("div", { className: "answers" }, el("h3", {}, `Bạn tự xử lý (${mine.length})`), list(mine, busy)),
+      got.more && el("p", { className: "hint" }, "Kênh còn bình luận chưa hiện ở đây. Xử lý bớt rồi bấm Đọc bình luận mới."),
+      got.sent.length > 0 && el("details", {}, el("summary", {}, `Đã gửi (${got.sent.length})`), el("div", { className: "answers" }, got.sent.map(x => el("article", { className: "stack" }, el("p", { className: "source" }, x.text), el("p", { className: "hint" }, `${ago(x.at)}${x.title ? ", " + x.title : ""}. `, seen(x)))))),
+      got.skipped > 0 && el("div", { className: "row" }, el("p", { className: "hint" }, `Đã bỏ qua ${whole(got.skipped)} bình luận.`), button(null, "quiet", guard(async () => { await act("/unskip", "POST"); await act("/read", "POST"); }), "Cho hiện lại", { disabled: busy })),
+      el("p", { className: "hint" }, `Hôm nay tool đã dùng ${whole(quota.used)} trong ${whole(quota.limit)} đơn vị Google cho mỗi ngày. Mỗi câu trả lời tốn khoảng ${quota.each}, còn gửi được chừng ${whole(left)} câu. Hạn mức tính lại vào khoảng 14-15 giờ chiều.`)].filter(Boolean));
+    const now = keep && (at.isConnected ? at : cards.get(at.name)?.node.querySelector("textarea")); if (now?.isConnected) { now.focus({ preventScroll: true }); now.setSelectionRange(...keep); }
+    /* Chưa có câu mới thì không vẽ lại, để không ngắt bộ gõ tiếng Việt. */
+    if (busy) again = setTimeout(async function next() { if (!node.isConnected) return; try { const later = await api(path); if (!node.isConnected) return; if (later.job?.state !== "running" || JSON.stringify(later.items) !== JSON.stringify(items)) { draw(later); return; } } catch (e) { toast(e.message); } again = setTimeout(next, 1500); }, 1500);
+  }
+  return { node, load: async () => draw(await api(path)) };
 }
 
 /* ---------- người xem ở lại tới đâu ---------- */

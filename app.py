@@ -33,6 +33,7 @@ import shorts
 import stats
 import tiktok
 import tuan
+import traloi
 import tucat
 import voice
 import writer
@@ -628,7 +629,7 @@ def youtube_client(body: Client):
         if y["client"] and y["client"]["id"] != body.id:
             y["channels"] = []  # quyền của kênh chỉ dùng được với đúng client đã xin
         y["client"] = body.model_dump()
-    change_youtube(change)
+    forget_replies(change_youtube(change))
     weekly.prune()
     return youtube_state()
 
@@ -681,7 +682,7 @@ def youtube_plan(cid: str, body: Plan):
 @app.delete("/api/youtube/{cid}")
 def youtube_forget(cid: str):
     youtube.forget(channel_of(cid))
-    change_youtube(lambda y: y.update(channels=[c for c in y["channels"] if c["id"] != cid]))
+    forget_replies(change_youtube(lambda y: y.update(channels=[c for c in y["channels"] if c["id"] != cid])))
     with comments_lock:  # gỡ kênh thì không giữ bình luận của người xem kênh đó
         store(DATA / "binh-luan.json", {k: v for k, v in comments_file().items() if k != cid})
     weekly.prune()
@@ -1069,6 +1070,99 @@ def keep_comment_idea(cid: str, iid: str):
             items[:] = [i for i in items if i["id"] != iid] + [{"id": iid, "title": x["title"], "hook": x["hook"], "plot": x["plot"], "made": "", "dropped": False, "at": time.time()}]
     change_ideas(cid, add)
     return comments_of(cid)
+
+
+# ---------- trả lời bình luận ----------
+replies = traloi.Box(lambda: DATA, store)
+meter = traloi.Meter(lambda: DATA, store)
+
+
+class Reply(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class Drafts(BaseModel):
+    ids: list[str] = Field([], max_length=traloi.MOST)  # rỗng là mọi bình luận chưa có câu nào
+
+
+def forget_replies(y):
+    replies.keep_only([c["id"] for c in y["channels"]])
+
+
+@app.exception_handler(traloi.ReplyError)
+def reply_trouble(request: Request, e: traloi.ReplyError):
+    return JSONResponse({"detail": str(e)}, 409)
+
+
+def with_google(act, *args):
+    try:
+        return act(*args)
+    except youtube.YouTubeError as e:
+        raise HTTPException(502, str(e))
+
+
+def told_in(videos):
+    """Lời kể của các video do tool làm và đã đăng, lấy từ phụ đề của đúng bản đã đăng."""
+    out = {}
+    for p in every_project():
+        srt = DATA / p["id"] / "phu-de.srt"
+        for post in p["posts"]:
+            if (video := post["url"].rsplit("/", 1)[-1]) in videos and srt.exists() and same_film(p, post):
+                out[video] = [text for _, _, text in shorts.cues(srt.read_text())]
+    return out
+
+
+def draft_work(cid, ids, job):
+    channel, box = channel_of(cid), replies.view(cid)
+    items = [x for x in box["items"] if not x["state"] and not x["gone"] and (x["id"] in ids if ids else not x["kind"] and not x["reply"])]
+    plan = Plan(**youtube_file()["plans"].get(cid, {})).model_dump()
+    traloi.draft(items, told_in({x["video"] for x in items}), plan, [x["text"] for x in box["sent"]] + [x["reply"] for x in box["items"] if x["reply"]], settings(),
+                 lambda x: job.update(progress=round(x, 3)), lambda got: replies.fill(cid, got))
+
+
+@app.get("/api/replies/{cid}")
+def replies_of(cid: str):
+    channel_of(cid)
+    return {"job": job_of("tra-loi " + cid), **replies.view(cid), "quota": meter.view()}
+
+
+@app.post("/api/replies/{cid}/read")
+def read_replies(cid: str):
+    with_google(replies.read, youtube_file()["client"], channel_of(cid), lambda: channel_of(cid))
+    return replies_of(cid)
+
+
+@app.post("/api/replies/{cid}/draft")
+def draft_replies(cid: str, body: Drafts):
+    channel_of(cid)
+    if (job_of("tra-loi " + cid) or {}).get("state") != "running":
+        start("tra-loi " + cid, "replies", "AI đang soạn câu trả lời", lambda job: draft_work(cid, body.ids, job))
+    return replies_of(cid)
+
+
+@app.post("/api/replies/{cid}/send/{iid}")
+def send_reply(cid: str, iid: str, body: Reply):
+    """Nơi duy nhất gửi trả lời, mỗi lần một câu do người dùng bấm."""
+    return {"result": with_google(replies.send, cid, iid, body.text, youtube_file()["client"], channel_of(cid)), **replies_of(cid)}
+
+
+@app.post("/api/replies/{cid}/check/{iid}")
+def check_reply(cid: str, iid: str):
+    return {"result": with_google(replies.check, cid, iid, youtube_file()["client"], channel_of(cid)), **replies_of(cid)}
+
+
+@app.post("/api/replies/{cid}/unskip")
+def unskip_replies(cid: str):
+    channel_of(cid)
+    replies.unskip(cid)
+    return replies_of(cid)
+
+
+@app.delete("/api/replies/{cid}/{iid}")
+def skip_reply(cid: str, iid: str):
+    channel_of(cid)
+    replies.skip(cid, iid)
+    return replies_of(cid)
 
 
 # ---------- lịch làm video ----------
@@ -1656,4 +1750,6 @@ if __name__ == "__main__":
     bao.watch(lambda: tiktok_file()["posts"])
     planner.start()
     weekly.start()
+    youtube.spent = meter.add
+    replies.watch()
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

@@ -79,7 +79,8 @@ Khi đăng có thể chọn **Hẹn giờ công khai**, YouTube tự mở video 
 ## Ý tưởng và giữ người xem
 
 - **YouTube > Ý tưởng**: AI gợi ý truyện hợp chủ đề kênh, không trùng truyện đã làm hoặc đã bỏ. Bấm **Viết kịch bản** để làm luôn.
-- **YouTube > Bình luận**: AI đọc bình luận, đếm số người khen, chê, muốn xem gì, rồi đề xuất truyện theo ý số đông. Tool chỉ đọc. Cần quyền `youtube.force-ssl`.
+- **YouTube > Bình luận**: AI đọc bình luận, đếm số người khen, chê, muốn xem gì, rồi đề xuất truyện theo ý số đông. Cần quyền `youtube.force-ssl`.
+- **Trả lời bình luận** (cùng mục): tool liệt kê bình luận gốc trong 4 tuần qua mà kênh chưa trả lời, AI soạn nháp bằng ngôn ngữ của người xem kèm bản dịch. Bạn sửa rồi bấm gửi từng câu, tool không tự gửi. Bình luận xúc phạm, quảng cáo, chuyện sức khoẻ, pháp lý hoặc có thông tin riêng thì để bạn tự xử lý. Mỗi câu tốn khoảng 51 trong 10.000 đơn vị Google mỗi ngày. Lời và tên người xem nằm trong `data/tra-loi.json`, tự xoá sau 14 ngày, khi trả lời xong hoặc khi ngắt kênh.
 - **Chấm kịch bản**: AI chấm 30 giây đầu, gợi ý câu viết lại và chỉ cảnh lê thê.
 - **Thống kê**: mỗi video có biểu đồ người xem ở lại và chỗ mất nhiều người nhất.
 
@@ -113,6 +114,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `bao.py`: gửi tin Telegram và nhắc giờ đăng TikTok.
 - `bia.py`, `bia.html`: nghĩ và vẽ ảnh bìa.
 - `binhluan.py`: đọc và phân tích bình luận.
+- `traloi.py`: soạn và gửi trả lời bình luận.
 - `goiy.py`: ý tưởng truyện và chấm kịch bản.
 - `phude.py`: dịch phụ đề.
 - `lich.py`: lịch làm video và danh sách chờ duyệt.
