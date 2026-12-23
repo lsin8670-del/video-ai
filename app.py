@@ -1674,7 +1674,9 @@ class LikeSample(BaseModel):
     formats: Formats = ["ngang"]
     voice: str = Field("", max_length=60)
     wish: str = Field("", max_length=1000)
-    follow: Literal["bam", "moi"] = "bam"
+    follow: Literal["bam", "moi", "nhan_vat"] = "bam"
+    who: str = Field("", max_length=100)
+    facts: str = Field("", max_length=8000)
     go: bool = False
 
 
@@ -1852,6 +1854,8 @@ def sample_stories(mid: str, body: LikeSample):
     s = load_sample(mid)
     if not s["report"]:
         raise HTTPException(422, "Chưa phân tích xong video mẫu này.")
+    if body.follow == "nhan_vat" and not body.who.strip():
+        raise HTTPException(422, "Hãy ghi tên nhân vật muốn kể.")
     if body.platform == "shorts" and body.length not in ("ngan", "vua"):
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     if body.channel:
@@ -1859,10 +1863,14 @@ def sample_stories(mid: str, body: LikeSample):
 
     def work(job):
         job.update(progress=0, message="AI đang nghĩ truyện mới")
-        want = body.model_dump(exclude={"go"}) | {"wish": body.wish.strip()}
+        want = body.model_dump(exclude={"go"}) | {"wish": "" if body.follow == "nhan_vat" else body.wish.strip(), "who": " ".join(body.who.split()), "facts": body.facts.strip()}
         known = [p["title"] for p in every_project() if p["channel"] == body.channel and p["title"]] + [x["title"] for x in ideas_file().get(body.channel, [])]
         topic = topic_of({"platform": body.platform, "channel": body.channel, "series": ""})
-        found = mau.stories(s["report"], s["so"], {**s, "said": json.loads((sample_folder(mid) / "loi.json").read_text())}, {**want, "topic": topic}, known, want["wish"], settings())
+        said = json.loads((sample_folder(mid) / "loi.json").read_text())
+        if body.follow == "nhan_vat":
+            found = mau.person(s["report"], {**s, "said": said}, want, known, settings())
+        else:
+            found = mau.stories(s["report"], s["so"], {**s, "said": said}, {**want, "topic": topic}, known, want["wish"], settings())
         found = [{"id": secrets.token_hex(4), **x, "made": ""} for x in found]
         change_sample(mid, lambda s: s.update(ask=want, stories=found))
         if body.go:
@@ -1878,10 +1886,13 @@ def make_like(mid, sid):
     if not story:
         raise HTTPException(404, "Không tìm thấy truyện này. Hãy tải lại trang.")
     ask, r = s["ask"], s["report"]
+    who = story.get("who", "")
+    if who:
+        r = {**r, "teller": "nguoi_dan", "talk": "it" if who == "dan_gian" else "khong"}
     plan = youtube_file()["plans"].get(ask["channel"], {}) if ask["platform"] != "tiktok" else {}
     body = NewProject(content=f"{story['title']}\n\n{story['plot']}", tone=r["tone"], voice=voice.fit(ask["voice"] or plan.get("voice") or voice.DEFAULT, ask["lang"]), **{k: ask[k] for k in ("channel", "platform", "style", "lang", "length", "formats")})
     p = add_project({**deepcopy(OLD), **body.model_dump(), "id": secrets.token_hex(6), "created": time.time(), "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {},
-                     "mau": {"id": mid, "wish": ask["wish"], "follow": ask.get("follow", "moi"), "manner": mau.manner(r, s["so"], s["seconds"])}})
+                     "mau": {"id": mid, "wish": ask["wish"], "follow": ask.get("follow", "moi"), "manner": mau.manner(r, s["so"], s["seconds"]) + (mau.about(ask["who"], who) if who else ""), "source": f"Tư liệu: {s['title']} {s['url']}".strip() if who else ""}})
     store(DATA / p["id"] / "mau.json", {"said": json.loads((sample_folder(mid) / "loi.json").read_text()), "names": r["names"], "lang": r["lang"], "title": s["title"]})
     change_sample(mid, lambda s: next(x for x in s["stories"] if x["id"] == sid).update(made=p["id"]))
     compose(p["id"])
@@ -1894,8 +1905,8 @@ def make_from_sample(mid: str, sid: str):
 
 
 def follows(p):
-    """Video bám nội dung mẫu thì không ép theo chủ đề của kênh."""
-    return (p.get("mau") or {}).get("follow") == "bam"
+    """Video bám nội dung mẫu hoặc kể về nhân vật thì không ép theo chủ đề của kênh."""
+    return (p.get("mau") or {}).get("follow") in ("bam", "nhan_vat")
 
 
 def manner_of(p):
@@ -1908,7 +1919,10 @@ def unlike_sample(p, script, job):
     """Không để câu nào của kịch bản giống lời video mẫu."""
     if p.get("mau"):
         sample = json.loads((DATA / p["id"] / "mau.json").read_text())
-        script["mau"] = {**p["mau"], "so": mau.unlike(script, sample, p["lang"], settings(), lambda x, m: job.update(progress=round(x, 3), message=m), p["mau"]["wish"], follows(p))}
+        source = p["mau"].get("source")
+        script["mau"] = {**p["mau"], "so": mau.unlike(script, {**sample, "names": []} if source else sample, p["lang"], settings(), lambda x, m: job.update(progress=round(x, 3), message=m), p["mau"]["wish"], follows(p), mau.QUOTES if source else 0)}
+        if source:
+            script["description"] = f"{script['description']}\n\n{source}".strip()
     return script
 
 

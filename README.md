@@ -65,7 +65,7 @@ Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, g
 
 Ở trang đầu bấm **Phân tích video mẫu**, dán đường dẫn hoặc chọn file video trên máy (tối đa 2 GB, 3 giờ). Trang nào chặn máy chủ tải thì tải bằng trình duyệt Cốc Cốc rồi chọn file. Máy tự đo chuyển cảnh, tốc độ nói, độ to và khoảng lặng, AI đọc lời và nhìn khoảng 20 khung hình, rồi tool viết bài phân tích bằng tiếng Việt có mốc thời gian. Xong thì xoá video mẫu, chỉ giữ lời, số đo và tối đa 8 khung hình nhỏ. AI trong Cài đặt không nhận ảnh thì bài chỉ dựa vào lời và âm thanh, trang có ghi rõ.
 
-**Làm video theo mẫu này** gợi ý 3 truyện, hoặc viết luôn. **Bám nội dung mẫu** giữ chủ đề và các ý chính, còn nhân vật, tình huống, lời kể là mới. **Truyện khác hẳn** theo chủ đề kênh, chỉ giống mẫu ở thể loại, nhịp và cách kể. Tool so từng câu của kịch bản với lời mẫu (khác ngôn ngữ thì dịch rồi so) và viết lại câu nào quá giống. Tool không chép nhạc, giọng, hình của mẫu, và chỉ vẽ được hai kiểu video ở trên.
+**Làm video theo mẫu này** gợi ý 3 truyện, hoặc viết luôn. **Bám nội dung** giữ chủ đề và các ý chính, còn nhân vật, tình huống, lời kể là mới. **Khác hẳn** theo chủ đề kênh, chỉ giống mẫu ở thể loại, nhịp và cách kể. **Kể về nhân vật** giới thiệu một nhân vật có trong mẫu, gọi đúng tên, chỉ dùng điều có trong mẫu và thông tin bạn ghi thêm, ghi nguồn ở mô tả video. Tool so từng câu của kịch bản với lời mẫu (khác ngôn ngữ thì dịch rồi so) và viết lại câu nào quá giống. Tool không chép nhạc, giọng, hình của mẫu, và chỉ vẽ được hai kiểu video ở trên.
 
 ## Đăng YouTube
 
