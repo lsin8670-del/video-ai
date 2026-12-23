@@ -7,14 +7,9 @@
 @font-face { font-family: BVP; src: url(fonts/Bold.ttf); font-weight: 700; }
 @font-face { font-family: BVP; src: url(fonts/ExtraBold.ttf); font-weight: 800; }
 html, body { margin: 0; overflow: hidden; background: #000; }
-#root, .cover { position: relative; overflow: hidden; width: {{W}}px; height: {{H}}px; }
+#root { position: relative; overflow: hidden; width: {{W}}px; height: {{H}}px; }
 .cover { position: absolute; inset: 0; }
-.scene { position: absolute; inset: 0; }
-.shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.78) 0%, rgba(0,0,0,.5) 42%, rgba(0,0,0,0) 66%); }
-.text { position: absolute; left: 76px; top: 70px; width: 1010px; height: 940px; display: flex; flex-direction: column; justify-content: center; font: 800 300px/1.12 BVP; color: #fff; text-transform: uppercase; letter-spacing: -.01em; }
-.text span { display: block; width: max-content; -webkit-text-stroke: .11em #000; paint-order: stroke fill; }
-.text span:last-child { color: #FFD02E; }
-svg { display: block; }
+canvas, svg { display: block; }
 </style>
 <script src="gsap.min.js"></script>
 <script src="host.js"></script>
@@ -26,31 +21,55 @@ svg { display: block; }
 <div id="root" data-composition-id="main" data-start="0" data-duration="{{SECONDS}}" data-fps="30" data-width="{{W}}" data-height="{{H}}"></div>
 <script>
 window.__timelines = {}; window.__hfTimelinesBuilding = true;
-/* Chia chữ thành 1-3 dòng, chọn cách chia cho chữ to nhất. */
-function put(box, text) {
-  const words = text.split(" "), n = words.length; let best = { size: 0 };
-  for (let cut = 0; cut < 1 << (n - 1); cut++) {
-    const lines = [[words[0]]]; for (let i = 1; i < n; i++) cut >> (i - 1) & 1 ? lines.push([words[i]]) : lines.at(-1).push(words[i]);
-    if (lines.length > 4) continue;
-    box.style.fontSize = "100px"; box.replaceChildren(...lines.map(l => Object.assign(document.createElement("span"), { textContent: l.join(" ") })));
-    const wide = Math.max(...[...box.children].map(s => s.offsetWidth)), size = Math.min(100 * (box.clientWidth - 30) / wide, box.clientHeight / lines.length / 1.12, 330);
-    if (size > best.size) best = { size, html: [...box.children] };
+// Khớp với story.js: cỡ người trong LOOKS, chỗ đứng trong SLOTS, tầm đầu so với chân trong person.
+const W = 1920, H = 1080, NOW = 100.6, SIZES = { nu: .96, be_trai: .72, be_gai: .7, ong: .96, ba: .9 }, SLOTS = [.13, .31, .5, .69, .87];
+/* Chữ to nhất vừa khung bên trái. Đo nét mực thật từng dòng nên dấu chồng như Ế, Ộ không đè dòng trên. */
+function put(pen, text, width, last = "#FFD02E") {
+  const words = text.toLocaleUpperCase("vi").split(" "), left = 76, room = 930; let size = 330, rows, tall;
+  for (; ; size -= 4) {
+    pen.font = `800 ${size}px BVP`; const wide = s => pen.measureText(s).width + size * .12, lines = [];
+    for (const w of words) { const next = lines.length ? lines.at(-1) + " " + w : w; if (lines.length && wide(next) <= width) lines[lines.length - 1] = next; else lines.push(w); }
+    rows = lines.map(s => { const m = pen.measureText(s); return { s, up: m.actualBoundingBoxAscent, h: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent }; });
+    tall = rows.reduce((sum, r) => sum + r.h + size * .2, -size * .2);
+    if (size <= 40 || tall <= room && lines.every(l => wide(l) <= width)) break;
   }
-  box.style.fontSize = best.size + "px"; box.replaceChildren(...best.html);
+  pen.lineJoin = "round"; pen.textAlign = "left"; pen.strokeStyle = "#000"; pen.lineWidth = size * .12; let y = (H - tall) / 2;
+  rows.forEach((r, i) => { pen.fillStyle = i === rows.length - 1 ? last : "#FFF"; pen.strokeText(r.s, left, y + r.up); pen.fillText(r.s, left, y + r.up); y += r.h + size * .2; });
+}
+/* Quay cận mặt: cho story.js vẽ thẳng vào canvas đã phóng to nên nét vẫn sắc. */
+function shoot(project, { text, scene }) {
+  const [main, other] = scene.beats, look = b => project.cast.find(p => p.name === b.who).look, tall = b => SIZES[look(b)] || 1;
+  const head = b => 948 + (tall(b) < .8 ? 16 : 0) - (b.do === "ngoi" ? 222 : look(b) === "ma" ? 303 : 265) * tall(b) * 1.36;   // tâm đầu
+  const wide = main && (main.do === "chi" || main.icon), both = other ? (tall(main) + tall(other)) / 2 : 0, gap = (main?.do === "chi" ? 250 : 172) * both;
+  const zoom = other ? Math.min((main.do === "chi" ? 2 : 2.35) / both, 480 / Math.abs(head(main) - head(other))) : main ? 2.9 / tall(main) : 1.2, x = main ? SLOTS[main.pos - 1] * W : W / 2, at = other ? main.do === "chi" ? 1170 : 1215 : wide ? 1490 : 1420;
+  // Mặt người chính ở tầm giữa ảnh, hạ xuống nếu người kia cao hơn và bị cụt đầu.
+  const down = main ? Math.max(440 - head(main) * zoom, other ? 290 - head(other) * zoom : -1e9) : -200;
+  // Hai chỗ đứng cách nhau quá xa: người thứ hai đang bước lại gần thì được gọi việc thứ ba, nên đứng yên giữa đường, cách người chính đúng một khoảng gap.
+  const start = other ? NOW - ((SLOTS[other.pos - 1] - SLOTS[main.pos - 1]) * W - gap) / 400 / Math.sqrt(tall(other)) + .1 : 0, starts = [0, start, NOW + .1];
+  const cast = [other, main].filter(Boolean).map(b => project.cast.find(p => p.name === b.who));   // người chính vẽ sau nên không bị che
+  const film = Stage.film({ ...project, cast, scenes: [scene] }, [{ starts, ends: starts, frames: 1e9 }], "ngang"), pen = film.svg.getContext("2d");
+  pen.setTransform(zoom, 0, 0, zoom, (main ? at : W / 2) - x * zoom, down); film.draw(NOW + 1e-4);
+  pen.setTransform(1, 0, 0, 1, 0, 0); pen.filter = "brightness(1.1) contrast(1.06) saturate(1.3)"; pen.drawImage(film.svg, 0, 0); pen.filter = "none";
+  const shade = pen.createLinearGradient(0, 0, W * .56, 0); shade.addColorStop(0, "rgba(0,0,0,.6)"); shade.addColorStop(.6, "rgba(0,0,0,.4)"); shade.addColorStop(1, "rgba(0,0,0,0)"); pen.fillStyle = shade; pen.fillRect(0, 0, W, H);
+  put(pen, text, other ? 870 : wide ? 900 : 950);
+  return film.svg;
+}
+/* Kiểu sơ đồ: phóng vào người dẫn chuyện, bỏ dải phụ đề, chữ vẽ đè lên bên trái. */
+function chart(project, { text, scene }) {
+  const film = Stage.film({ ...project, scenes: [{ ...scene, heading: "" }] }, [{ starts: [0], ends: [0], frames: 9000, still: true }], "ngang"), words = document.createElement("canvas");
+  film.draw(101); film.svg.setAttribute("viewBox", "325 6 1595 897"); words.width = W; words.height = H; words.style.cssText = "position:absolute;inset:0";
+  put(words.getContext("2d"), text, project.host === "khong" && !scene.icon ? 1700 : 1060, project.theme === "vang" ? "#FF7A66" : undefined);
+  return [film.svg, words];
 }
 Stage.ready(VIDEO.project.art).then(() => {
-  const root = document.getElementById("root"), story = VIDEO.project.style === "nguoi_que";
-  const covers = VIDEO.covers.map(c => {
-    const box = document.createElement("div"), pic = document.createElement("div"); box.className = "cover"; pic.className = "scene"; box.append(pic); root.append(box);
-    const film = Stage.film({ ...VIDEO.project, scenes: [c.scene] }, [{ starts: [0], ends: [0], frames: 9000, still: true }], "ngang");
-    pic.append(film.svg); film.draw(101);
-    if (story) {  // phóng to nhân vật ở nửa phải, chừa nửa trái cho chữ
-      pic.style.transformOrigin = "1500px 860px"; pic.style.transform = "scale(1.75)";
-      const shade = document.createElement("div"), text = document.createElement("div"); shade.className = "shade"; text.className = "text"; box.append(shade, text); put(text, c.text);
-    }
+  const covers = VIDEO.covers.map(cover => {
+    const box = document.createElement("div"); box.className = "cover";
+    box.append(...cover.scene.beats ? [shoot(VIDEO.project, cover)] : chart(VIDEO.project, cover));
     return box;
   });
-  const clock = { t: 0 }, draw = t => covers.forEach((b, i) => b.style.visibility = i === Math.min(Math.floor(t * 15 + 1e-6), covers.length - 1) ? "visible" : "hidden");
+  const clock = { t: 0 }, root = document.getElementById("root");
+  // Trong trang chỉ có mẫu đang quay vì các hình svg trùng id. GSAP làm tròn t nên phải cộng thêm một chút.
+  const draw = t => { const box = covers[Math.min(Math.floor(t * 15 + .01), covers.length - 1)]; if (box.parentNode !== root) root.replaceChildren(box); };
   draw(0);
   window.__timelines.main = gsap.timeline({ paused: true }).to(clock, { t: {{SECONDS}}, duration: {{SECONDS}}, ease: "none", onUpdate: () => draw(clock.t) });
   window.__hfTimelinesBuilding = false;
