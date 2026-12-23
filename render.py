@@ -16,6 +16,7 @@ import giong
 import nguoi
 import nhac
 import sound
+import vanhoc
 import voice
 import writer
 from voice import SR
@@ -26,6 +27,7 @@ LEAD, GAP, TAIL = 0.5, 0.32, 0.75
 VOICE = 0.25  # phần thanh tiến độ dành cho giọng đọc
 MOUTH = 15  # số lần đo độ mở miệng mỗi giây, khớp với stage.js
 FORMATS = {"ngang": (1920, 1080), "doc": (1080, 1920)}
+STORIES = {"nguoi_que": sound.track, "van_hoc": vanhoc.track}  # các kiểu kể chuyện và cách làm dải tiếng động
 
 
 def mouth(clip):
@@ -38,7 +40,7 @@ def mouth(clip):
 
 def scene_audio(project, index, folder):
     scene, custom = project["scenes"][index], {x["word"]: x["spoken"] for x in project["say"]}
-    parts, t, timing = [np.zeros(int(LEAD * SR))], LEAD, {"starts": [], "ends": []}
+    parts, t, timing, pause = [np.zeros(int(LEAD * SR))], LEAD, {"starts": [], "ends": []}, vanhoc.GAP if project["style"] == "van_hoc" else GAP
     for n, line in enumerate(scene["lines"], 1):
         name, look = writer.speaker(project, scene, n)
         how, rest, gap = giong.of(project, scene, n)
@@ -47,8 +49,8 @@ def scene_audio(project, index, folder):
         t += rest
         timing["starts"].append(t)
         timing["ends"].append(t + len(a) / SR)
-        parts += [a, np.zeros(int(GAP * gap * SR))]
-        t += len(a) / SR + GAP * gap
+        parts += [a, np.zeros(int(pause * gap * SR))]
+        t += len(a) / SR + pause * gap
         if n == nhac.scare(project, scene):
             timing["scare"] = [t, t + nhac.QUIET, t + nhac.QUIET + nhac.SHOW]  # bắt đầu lặng, hồn ma hiện, hồn ma mất
             parts.append(np.zeros(int(nhac.PAUSE * SR)))
@@ -82,7 +84,7 @@ def draw(project, timings, fmt, work, kept, progress):
     base = {k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")} | {"scenes": nhac.bare(project["scenes"]), "cast": nguoi.bare(project["cast"])}
     files = []
     for a, b in pieces(timings):
-        told = project["style"] == "nguoi_que"  # kiểu sơ đồ đổi màu theo thứ tự cảnh và nháy mắt theo giờ của cả phim
+        told = project["style"] in STORIES  # kiểu sơ đồ đổi màu theo thứ tự cảnh và nháy mắt theo giờ của cả phim
         key = [stage, fmt, {**base, "scenes": base["scenes"][max(a - 1, 0):b]}, timings[max(a - 1, 0):b], a > 0, b == len(timings), None if told else [a, len(timings), int(starts[a])]]
         path = kept / (f"{fmt}-" + hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:24] + ".mp4")
         if not path.exists():
@@ -122,7 +124,7 @@ def _film(film, frames, fmt, work, progress, source=ROOT / "stage/index.html"):
     env["HYPERFRAMES_HISTORY_ROOT"] = str(work / "lich-su")  # để bản lưu nội dung bị xoá cùng thư mục tạm
     log = deque(maxlen=60)
     # Nhóm tiến trình riêng để khi lỗi thì dừng được cả Chrome do node mở.
-    p = subprocess.Popen(["node", str(ROOT / "node_modules/hyperframes/bin/hyperframes.mjs"), "render", str(page), "-o", str(out), "-f", str(FPS), "--crf", "22" if film["project"]["style"] == "nguoi_que" else "17"],  # hạt nhiễu của kiểu người que rất tốn dung lượng
+    p = subprocess.Popen(["node", str(ROOT / "node_modules/hyperframes/bin/hyperframes.mjs"), "render", str(page), "-o", str(out), "-f", str(FPS), "--crf", "22" if film["project"]["style"] in STORIES else "17"],  # hạt nhiễu của các kiểu kể chuyện rất tốn dung lượng
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env, cwd=page, start_new_session=True)
     try:
         for line in p.stdout:
@@ -182,10 +184,10 @@ def build(project, folder, formats, progress):
         speech, tracks = np.concatenate(clips), {}
         del clips
         for f in formats:
-            told = project["style"] == "nguoi_que"
+            told = STORIES.get(project["style"])
             tracks[f] = work / f"tieng-{f if told else 'chung'}.wav"
             if not tracks[f].exists():
-                voice.save(tracks[f], nhac.mix(project, timings, speech, sound.track(project, timings, f, len(speech))) if told else speech)
+                voice.save(tracks[f], nhac.mix(project, timings, speech, told(project, timings, f, len(speech))) if told else speech)
         levels = {t: loudness(t) for t in set(tracks.values())}
         part = (0.97 - VOICE) / len(formats)
         for n, f in enumerate(formats):

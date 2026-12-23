@@ -460,6 +460,7 @@
     /* Một cảnh, dùng cho trang sửa. Không có timing thì hiện khung hình đầy đủ của cảnh. */
     scene(project, index, fmt, timing) {
       if (project.style === "nguoi_que") return Story.scene(project, index, fmt, timing);
+      if (project.style === "van_hoc") return VanHoc.scene(project, index, fmt, timing);
       const n = project.scenes[index].lines.length, svg = canvas(fmt);
       const s = new Scene(project, index, fmt, timing || { starts: Array(n).fill(0), ends: Array(n).fill(0), still: true });
       svg.appendChild(s.g);
@@ -469,6 +470,7 @@
     /* Cả video. Cảnh mới trượt vào che cảnh cũ. */
     film(project, timings, fmt) {
       if (project.style === "nguoi_que") return Story.film(project, timings, fmt);
+      if (project.style === "van_hoc") return VanHoc.film(project, timings, fmt);
       const svg = canvas(fmt), { W, H } = FORMATS[fmt], CUT = .45;
       let at = 0;
       const parts = timings.map((timing, i) => {

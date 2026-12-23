@@ -155,12 +155,23 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `giong.py`: cách đọc từng câu, chỉnh tiếng và AI chọn.
 - `nguoi.py`, `anh.py`: các phần của hình nhân vật, và đọc ảnh thành các phần đó.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que, `nguoi.js` là hình nhân vật riêng.
+- `vanhoc.py`, `stage/vanhoc*.js`: kiểu tóm tắt tác phẩm, xem mục dưới.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
 - `nhac.py`: tổng hợp nhạc nền, tiếng giật mình, trộn với giọng đọc.
 - `art.py`: tìm hình minh hoạ theo emoji, thêm vài hình tự vẽ.
 - `render.py`: quay `stage/` thành từng đoạn bằng HyperFrames, ghép đoạn và tiếng. Đoạn không đổi được dùng lại ở lần làm sau.
 - `app.py`, `static/`: máy chủ và giao diện.
 - `data/<mã>/`: kịch bản và video của từng lần làm.
+
+### Kiểu tóm tắt tác phẩm
+
+Chưa có trên trang, chỉ gọi được bằng mã. `vanhoc.write(tên tác phẩm, cfg, content=tư liệu dán thêm, minutes=10)` trả về project để đưa thẳng cho `render.build`:
+
+- `check`: những điều AI không chắc, cần kiểm tra trước khi đăng. `rights`: tác phẩm có thể còn được bảo hộ hay không, tính theo năm mất của tác giả.
+- `cast[].looks`: các dáng của nhân vật, dáng sau chỉ ghi chỗ khác dáng liền trước.
+- `scenes[].shots`: hình bắt đầu ở câu `line`, gồm cỡ hình `view`, nơi chốn `back`, `light`, `weather`, `move`, đồ vật `items`, người `people` và đám đông `crowd`. Vị trí `x` từ 0 đến 100, độ sâu `z` là `xa`, `giua` hoặc `gan`.
+
+Thêm một đồ vật, trang phục hay nơi chốn: vẽ trong `stage/vanhoc-vat.js`, `stage/vanhoc-nguoi.js` hoặc `stage/vanhoc.js`, rồi ghi tên và mô tả vào danh sách cùng loại trong `vanhoc.py` để AI biết. Test báo khi hai bên lệch nhau.
 
 Chạy test: cài Google Chrome, `uv pip install --python .venv/bin/python playwright`, rồi `.venv/bin/python -m unittest discover -s tests`
 
