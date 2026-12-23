@@ -610,14 +610,14 @@ async function ideasPage() {
   const c = channelOf(localStorage.thinking) || tube.channels[0], head = [topBar("kenh")], frame = (...kids) => { app.className = ""; app.replaceChildren(...head, el("main", { className: "home narrow" }, tubeTabs("y-tuong"), ...kids)); };
   if (!c) { frame(el("h1", {}, "Ý tưởng"), el("p", { className: "empty" }, "Chưa nối kênh nào. Vào ", el("a", { href: "#kenh" }, "Kênh"), " để nối.")); return; }
   const path = "/ideas/" + encodeURIComponent(c.id), draw = list => {
-    if (location.hash !== "#y-tuong") return;
-    const more = working("plus", "Gợi ý truyện mới", async () => { toast("AI đang nghĩ truyện, mất khoảng một phút."); draw(await api(path + "/more", "POST")); toast("Đã thêm truyện mới ở đầu danh sách."); }); more.disabled = !c.plan?.topic;
+    if (location.hash !== "#y-tuong" || (localStorage.thinking || c.id) !== c.id && channelOf(localStorage.thinking)) return;
+    const more = working("plus", "Gợi ý truyện mới", async () => { toast("AI đang nghĩ truyện, mất khoảng 2 phút. Rời trang này cũng được, truyện vẫn được lưu."); draw(await api(path + "/more", "POST")); toast("Đã thêm truyện mới ở đầu danh sách."); }); more.disabled = !c.plan?.topic;
     frame(el("div", { className: "row heads" }, el("h1", { className: "grow" }, "Ý tưởng"), tube.channels.length > 1 && select(Object.fromEntries(tube.channels.map(x => [x.id, x.title])), c.id, e => { localStorage.thinking = e.target.value; ideasPage().catch(x => toast(x.message)); }, { "aria-label": "Kênh" }), button("plus", "", () => ownIdea(path, draw), "Tự thêm"), more),
       c.plan?.topic ? el("p", { className: "hint" }, `Truyện hợp với ${c.title}, không trùng truyện đã làm hoặc đã bỏ.`) : el("p", { className: "warn" }, "Kênh này chưa đặt chủ đề. Vào ", el("a", { href: "#kenh" }, "Kênh"), ", bấm Sửa chủ đề trước."),
       list.length ? list.map(x => el("article", { className: "card channel" }, el("h2", {}, x.title), x.hook && el("p", {}, x.hook), el("details", {}, el("summary", {}, "Cốt truyện"), el("p", { className: "source" }, x.plot)),
         el("div", { className: "row" }, x.made ? button("film", "", () => location.hash = x.made, "Mở kịch bản") : calm(working("film", "Viết kịch bản", async () => { location.hash = (await api(`${path}/${x.id}/make`, "POST")).id; })), el("span", { className: "grow" }),
           button("trash", "quiet", guard(async () => { if (await confirmed("Bỏ ý tưởng này?", x.title + ". AI sẽ không gợi ý lại truyện này.", "Bỏ")) draw(await api(`${path}/${x.id}`, "DELETE")); }), "", { title: "Bỏ ý tưởng", "aria-label": "Bỏ " + x.title }))))
-        : el("p", { className: "empty" }, "Chưa có ý tưởng nào. Bấm Gợi ý truyện mới để AI nghĩ 8 truyện."));
+        : el("p", { className: "empty" }, "Chưa có ý tưởng nào. Bấm Gợi ý truyện mới để AI nghĩ giúp."));
   };
   draw(await api(path));
 }

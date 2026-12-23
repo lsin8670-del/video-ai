@@ -217,6 +217,15 @@ class Dang(unittest.TestCase):
         self.assertEqual([x["title"] for x in self.web.delete(f"{url}/{got[0]['id']}").json()], ["Cây đa"]); self.assertEqual(self.web.post(f"{url}/{got[0]['id']}/make").status_code, 404)
         self.assertEqual(self.web.post(url + "/more").status_code, 502)  # AI chỉ nhắc lại truyện đã có, kể cả truyện đã bỏ
 
+    def test_ideas_one_request_at_a_time(self):
+        """Bấm hai lần liền thì AI chỉ nghĩ một lần, hỏng rồi vẫn bấm lại được."""
+        inside, go = threading.Event(), threading.Event()
+        def slow(*_): inside.set(); go.wait(5); raise writer.WriterError("AI bận")
+        with patch.object(goiy, "ideas", slow):
+            got = []; first = threading.Thread(target=lambda: got.append(self.web.post("/api/ideas/UC1/more").status_code)); first.start(); self.assertTrue(inside.wait(5))
+            second = self.web.post("/api/ideas/UC1/more").status_code; go.set(); first.join()
+        self.assertEqual((second, got), (409, [502])); self.assertEqual(self.web.post("/api/ideas/UC1/more").status_code, 200)
+
     def test_retention(self):
         self.film(posts=[{"format": "ngang", "channel": "Ma Việt", "privacy": "public", "url": "https://youtu.be/vid", "at": time.time()}]); got = self.web.get("/api/stats/UC1/vid").json()
         q = self.sent("reports")[0][1]; self.assertEqual((q["ids"], q["metrics"], q["dimensions"], q["filters"]), ("channel==MINE", "audienceWatchRatio", "elapsedVideoTimeRatio", "video==vid")); self.assertGreater(q["startDate"], "2008-07-01")

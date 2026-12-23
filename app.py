@@ -907,14 +907,24 @@ def add_idea(cid: str, body: Idea):
     return change_ideas(cid, lambda items: items.append({"id": secrets.token_hex(4), "title": body.title, "hook": "", "plot": body.plot, "made": "", "dropped": False, "at": time.time()}))
 
 
+THINKING: set[str] = set()
+LOCK_IDEAS = Lock()
+
+
 @app.post("/api/ideas/{cid}/more")
 def more_ideas(cid: str):
     plan = plan_of(cid)
-    known = [x["title"] for x in ideas_file().get(cid, [])] + [p["title"] for p in every_project() if p["channel"] == cid and p["title"]]
+    with LOCK_IDEAS:
+        if cid in THINKING:
+            raise HTTPException(409, "AI đang nghĩ truyện cho kênh này rồi, chờ một chút rồi mở lại trang.")
+        THINKING.add(cid)
     try:
+        known = [x["title"] for x in ideas_file().get(cid, [])] + [p["title"] for p in every_project() if p["channel"] == cid and p["title"]]
         got = goiy.ideas(plan, known, settings())
     except writer.WriterError as e:
         raise HTTPException(502, str(e))
+    finally:
+        THINKING.discard(cid)
     return change_ideas(cid, lambda items: items.extend({"id": secrets.token_hex(4), **x, "made": "", "dropped": False, "at": time.time()} for x in reversed(got)))
 
 
