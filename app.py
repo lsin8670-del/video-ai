@@ -664,6 +664,8 @@ def youtube_plan(cid: str, body: Plan):
 def youtube_forget(cid: str):
     youtube.forget(channel_of(cid))
     change_youtube(lambda y: y.update(channels=[c for c in y["channels"] if c["id"] != cid]))
+    with comments_lock:  # gỡ kênh thì không giữ bình luận của người xem kênh đó
+        store(DATA / "binh-luan.json", {k: v for k, v in comments_file().items() if k != cid})
     return youtube_state()
 
 
@@ -980,6 +982,7 @@ def comments_work(cid, job):
     got = binhluan.analyse(*read_comments(cid), settings(), lambda x, text: job.update(progress=round(x, 3), message=text))
     got["ideas"] = [{"id": secrets.token_hex(4), **x} for x in got["ideas"]]
     with comments_lock:
+        channel_of(cid)  # kênh có thể vừa bị gỡ trong lúc AI đọc
         store(DATA / "binh-luan.json", {**comments_file(), cid: got})
 
 

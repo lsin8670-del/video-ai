@@ -75,6 +75,7 @@ Khi đăng có thể chọn **Hẹn giờ công khai**, YouTube tự mở video 
 ## Ý tưởng và giữ người xem
 
 - **YouTube > Ý tưởng**: AI gợi ý truyện hợp chủ đề kênh, không trùng truyện đã làm hoặc đã bỏ. Bấm **Viết kịch bản** để làm luôn.
+- **YouTube > Bình luận**: AI đọc bình luận, đếm số người khen, chê, muốn xem gì, rồi đề xuất truyện theo ý số đông. Tool chỉ đọc. Cần quyền `youtube.force-ssl`.
 - **Chấm kịch bản**: AI chấm 30 giây đầu, gợi ý câu viết lại và chỉ cảnh lê thê.
 - **Thống kê**: mỗi video có biểu đồ người xem ở lại và chỗ mất nhiều người nhất.
 
@@ -90,6 +91,7 @@ Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô
 - `shorts.py`, `nghe.py`: tải video, tìm và cắt đoạn, nghe lời.
 - `tiktok.py`: mô tả cho hàng chờ TikTok.
 - `bia.py`, `bia.html`: nghĩ và vẽ ảnh bìa.
+- `binhluan.py`: đọc và phân tích bình luận.
 - `goiy.py`: ý tưởng truyện và chấm kịch bản.
 - `phude.py`: dịch phụ đề.
 - `stats.py`: số liệu kênh và video.

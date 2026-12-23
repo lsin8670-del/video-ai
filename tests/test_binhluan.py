@@ -181,6 +181,11 @@ class Web(Base):
         self.google.fail = (403, "quotaExceeded"); again = self.read()  # lỗi thì vẫn còn bản cũ
         self.assertIn("hết hạn mức", again["job"]["message"]); self.assertEqual(again["last"], got["last"])
 
+    def test_disconnecting_forgets_the_comments(self):
+        self.google.threads = crowd(); self.read(); self.assertIn("UC1", app.comments_file())
+        with patch.object(youtube, "forget"): self.assertEqual(self.web.delete("/api/youtube/UC1").status_code, 200)
+        self.assertNotIn("UC1", app.comments_file())
+
     def test_idea_goes_to_the_store_once(self):
         self.google.threads = crowd(); idea = self.read()["last"]["ideas"][1]; add = f"/api/comments/UC1/ideas/{idea['id']}"
         for _ in range(2): got = self.web.post(add).json()
