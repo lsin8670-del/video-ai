@@ -6,7 +6,7 @@ os.environ.setdefault("VIDEO_TOOL_DATA", tempfile.mkdtemp())
 sys.path[:0] = [str(Path(__file__).parent.parent), str(Path(__file__).parent)]
 from fastapi.testclient import TestClient
 from PIL import Image
-import anh, app, bia, giong, mau, nguoi, nhac, writer
+import anh, app, bia, buoc, giong, mau, nguoi, nhac, writer
 import test_stage
 
 SOME = {"skin": "#8D5A3B", "face": "vuong", "build": "day", "hair": "xoan", "fringe": "ngoi", "hair_color": "#17130F", "beard": "quai_non", "glasses": "vuong", "hat": "phot", "hat_color": "#6B4A30",
@@ -118,12 +118,10 @@ class Photo(unittest.TestCase):
 class Kept(unittest.TestCase):
     OLD = [{"name": "Linh", "look": "be_gai", "shirt": "do", "voice": "Mai Anh", "figure": SOME}, {"name": "Tư", "look": "ong", "shirt": "den", "voice": ""}]
 
-    def test_a_new_script_keeps_the_figure_of_the_same_name(self):
-        new = [{"name": "Tư", "look": "nam", "shirt": "la", "voice": "Thanh Bình"}, {"name": "linh", "look": "nu", "shirt": "vang", "voice": "Thanh Bình"}, {"name": "Mới", "look": "nu", "shirt": "tim", "voice": ""}]
-        got = nguoi.keep(self.OLD, new)
-        self.assertEqual(got, [new[0], {"name": "linh", "look": "be_gai", "shirt": "do", "voice": "Mai Anh", "figure": SOME}, new[2]])
-        ghost = {"name": "Linh", "look": "ma", "ghost": "ma_da", "shirt": "trang", "voice": ""}
-        self.assertEqual(nguoi.keep(self.OLD, [ghost]), [{**ghost, "figure": SOME}])
+    def test_reading_again_keeps_everyone_of_the_same_name(self):
+        new = [{"name": "linh", "look": "nu", "shirt": "vang", "voice": "Thanh Bình"}, {"name": "Mới", "look": "nu", "shirt": "tim", "voice": ""}]
+        self.assertEqual(buoc.merge(self.OLD, new, False), [self.OLD[0], new[1]])
+        self.assertEqual(buoc.merge(self.OLD, new, True), [self.OLD[1], self.OLD[0], new[1]])
 
     def test_translating_keeps_it(self):
         p = {"title": "a", "description": "", "caption": "", "tags": [], "style": "nguoi_que", "voice": "Michael", "cast": self.OLD, "scenes": [{"place": "nha", "heading": "", "source": "", "items": [], "lines": ["Câu."], "beats": []}]}
@@ -202,7 +200,7 @@ class Web(unittest.TestCase):
         self.assertEqual(got["cast"][0]["figure"], SOME); self.assertNotEqual(app.digest(app.load(p["id"])), mark)
         self.web.delete(f"/api/nguoi/{saved['id']}")
         self.assertEqual(self.web.get(url).json()["cast"][0]["figure"], SOME)
-        with patch.object(writer, "write", return_value=script), patch.object(app, "set_mood"), patch.object(app, "set_reads"), patch.object(app.runner, "submit", lambda f: f()):
+        with patch.object(writer, "write", return_value=script), patch.object(buoc, "only"), patch.object(app, "set_mood"), patch.object(app, "set_reads"), patch.object(app.runner, "submit", lambda f: f()):
             self.web.post(url + "/write")
         after = self.web.get(url).json()
         self.assertEqual((after["job"]["state"], after["cast"][0]["look"], after["cast"][0]["figure"]), ("done", "be_gai", SOME))

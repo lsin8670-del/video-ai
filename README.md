@@ -5,7 +5,9 @@ Dán nội dung, chọn nơi đăng (YouTube, YouTube Shorts hoặc TikTok), AI 
 Có hai kiểu video:
 
 - **Sơ đồ động**: chữ, số liệu, biểu đồ, hình minh hoạ và nhân vật dẫn chuyện.
-- **Kể chuyện người que**: người que vẽ tay diễn lại câu chuyện trong các bối cảnh, có thời tiết và tiếng động. AI chọn nhân vật, bối cảnh và hành động theo từng câu, sửa được trên trang. Có sẵn cảnh Việt Nam như đình làng, giếng cổ, bến đò, và các loại ma như Ma Da, Ma Trơi, Ma Xó, Ma Lai (chọn trong tab "Nhân vật").
+- **Kể chuyện người que**: người que vẽ tay diễn lại câu chuyện trong các bối cảnh, có thời tiết và tiếng động. AI chọn bối cảnh và hành động theo từng câu, sửa được trên trang. Có sẵn cảnh Việt Nam như đình làng, giếng cổ, bến đò, và các loại ma như Ma Da, Ma Trơi, Ma Xó, Ma Lai (chọn trong bước "Nhân vật").
+
+Video người que đi qua bốn bước: **Nội dung**, **Nhân vật**, **Kịch bản**, **Video và đăng**. AI đọc nội dung và liệt kê nhân vật rồi dừng lại. Bạn chỉnh hình, giọng, vai, thêm hoặc bớt người, xong bấm **Viết kịch bản**. Kịch bản chỉ dùng đúng những nhân vật đó. Để trống thì video chỉ có người dẫn truyện. Khi đã có kịch bản, đổi hình và giọng áp dụng ngay, còn thêm, bớt, đổi tên thì phải viết lại. Lịch làm video và nút **Viết luôn** không dừng ở bước Nhân vật.
 
 ## Cài đặt
 
@@ -69,7 +71,7 @@ Mở "Cắt Shorts", dán đường dẫn video hoặc chọn video đã làm, g
 
 ## Hình nhân vật từ ảnh
 
-Chỉ có ở kiểu người que. Trong tab "Nhân vật", bấm **Tạo từ ảnh** rồi chọn ảnh của bạn hoặc của người đã đồng ý. AI chọn kiểu tóc, râu, kính, mũ, quần áo, phụ kiện và màu có sẵn, tool vẽ ra người que. Hình giống ở những nét đó, không giống từng nét mặt. Sửa được từng phần, hoặc bấm **Tự chọn hình** để làm không cần ảnh. Bấm **Lưu để dùng lại** để dùng hình ở video khác. Ảnh chỉ nằm trong bộ nhớ lúc xử lý, gửi AI một lần rồi bỏ.
+Chỉ có ở kiểu người que. Trong bước "Nhân vật", bấm **Tạo từ ảnh** rồi chọn ảnh của bạn hoặc của người đã đồng ý. AI chọn kiểu tóc, râu, kính, mũ, quần áo, phụ kiện và màu có sẵn, tool vẽ ra người que. Hình giống ở những nét đó, không giống từng nét mặt. Sửa được từng phần, hoặc bấm **Tự chọn hình** để làm không cần ảnh. Bấm **Lưu để dùng lại** để dùng hình ở video khác. Ảnh chỉ nằm trong bộ nhớ lúc xử lý, gửi AI một lần rồi bỏ.
 
 ## Đăng YouTube
 
@@ -134,6 +136,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `login.py`: mật khẩu và phiên đăng nhập.
 - `youtube.py`: nối kênh và đăng video.
 - `writer.py`: gọi AI, chuẩn hoá kịch bản, tìm số không có trong nội dung gốc.
+- `buoc.py`: tìm nhân vật trong nội dung, và bỏ tên lạ khỏi kịch bản.
 - `shorts.py`, `nghe.py`: tải video, tìm và cắt đoạn, nghe lời.
 - `mau.py`: đo và phân tích video mẫu, nghĩ truyện mới, so câu chữ với mẫu.
 - `tucat.py`: chọn đoạn hay trong video do tool làm để tự cắt Shorts.

@@ -5,7 +5,7 @@ from unittest.mock import patch
 import numpy as np
 sys.path[:0] = [str(Path(__file__).parent.parent), str(Path(__file__).parent)]
 from fastapi.testclient import TestClient
-import app, giong, nhac, render, shorts, voice, writer
+import app, buoc, giong, nhac, render, shorts, voice, writer
 from test_nhac import CAST, LINE, db, rms, scene, story
 from voice import SR
 
@@ -156,13 +156,15 @@ class Web(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.data = Path(tmp.name)
         script = {**{k: v for k, v in story([scene(), scene(), scene()]).items() if k in ("cast", "scenes", "title", "say")}, "description": "", "caption": "", "tags": []}
-        for p in (patch.object(giong, "READY", True), patch.multiple(app, DATA=self.data, CUTS=self.data / "cat", jobs={}), patch.object(writer, "write", side_effect=lambda *a: json.loads(json.dumps(script))), patch.object(voice, "_generate", side_effect=lambda *a: said())):
+        for p in (patch.object(giong, "READY", True), patch.object(buoc, "read", return_value=script["cast"]), patch.object(buoc, "only"), patch.multiple(app, DATA=self.data, CUTS=self.data / "cat", jobs={}), patch.object(writer, "write", side_effect=lambda *a: json.loads(json.dumps(script))), patch.object(voice, "_generate", side_effect=lambda *a: said())):
             p.start(); self.addCleanup(p.stop)
         self.web = TestClient(app.app, base_url=f"http://127.0.0.1:{app.PORT}")
 
     def make(self, answer, **more):
         with patch.object(writer, "ask", **answer):
             pid = self.web.post("/api/projects", json={"content": "Chuyện ma ở làng quê bên sông.", "style": "nguoi_que", **more}).json()["id"]
+            if more.get("style") != "so_do":  # bước nhân vật do test_buoc.py lo
+                app.runner.submit(int).result(); self.web.post(f"/api/projects/{pid}/write")
             while (p := self.web.get("/api/projects/" + pid).json())["job"]["state"] == "running":
                 time.sleep(.02)
         self.assertEqual(p["job"]["state"], "done", p["job"])

@@ -13,6 +13,7 @@ import numpy as np
 
 import art
 import giong
+import nguoi
 import nhac
 import sound
 import voice
@@ -78,7 +79,7 @@ def draw(project, timings, fmt, work, kept, progress):
     kept.mkdir(exist_ok=True)
     starts = np.cumsum([0] + [t["frames"] for t in timings])
     stage = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((ROOT / "stage").iterdir()))).hexdigest()
-    base = {k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")} | {"scenes": nhac.bare(project["scenes"])}
+    base = {k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")} | {"scenes": nhac.bare(project["scenes"]), "cast": nguoi.bare(project["cast"])}
     files = []
     for a, b in pieces(timings):
         told = project["style"] == "nguoi_que"  # kiểu sơ đồ đổi màu theo thứ tự cảnh và nháy mắt theo giờ của cả phim

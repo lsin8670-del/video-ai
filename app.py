@@ -27,6 +27,7 @@ import art
 import bao
 import bia
 import binhluan
+import buoc
 import giong
 import goiy
 import lich
@@ -53,7 +54,7 @@ PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", URL.split("://")[-1]}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}, "music": False, "volume": nhac.USUAL, "scares": False, "feel": False}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}, "music": False, "volume": nhac.USUAL, "scares": False, "feel": False, "step": "", "go": False, "recast": None}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 project_lock = RLock()
 
@@ -86,6 +87,8 @@ def load(pid):
     fresh = writer.clean(p, p["style"])
     p["voice"] = voice.fit(p["voice"], p["lang"])
     p["scenes"], p["cast"] = fresh["scenes"], fresh["cast"]  # kịch bản cũ chưa có hình và nét mặt
+    if p["style"] in writer.ACTED and not p["scenes"]:
+        p["step"] = p["step"] or "doc"
     return p
 
 
@@ -110,7 +113,7 @@ def change_project(pid, change):
 
 
 def digest(p):
-    look = [p["style"], p["cast"]] if p["style"] == "nguoi_que" else [p["theme"], p["host"]]
+    look = [p["style"], nguoi.bare(p["cast"])] if p["style"] == "nguoi_que" else [p["theme"], p["host"]]
     parts = [nhac.bare(p["scenes"]), p["say"], look[0], p["lang"], p["voice"], look[1]] + (nhac.marks(p) + giong.marks(p) if p["style"] == "nguoi_que" else [])
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
@@ -256,6 +259,7 @@ class NewProject(BaseModel):
 
 
 class Edit(BaseModel):
+    content: str = Field("", max_length=60000)
     channel: str = Field("", max_length=100)
     voice: Voice = voice.DEFAULT
     platform: Platform = "youtube"
@@ -269,7 +273,8 @@ class Edit(BaseModel):
     episode: int = Field(0, ge=0, le=9999)
     say: list[dict] = []
     cast: list[dict] = []
-    scenes: list[dict] = Field(min_length=1)
+    scenes: list[dict] = []
+    recast: list[dict] | None = None
     music: bool = False
     volume: int = Field(nhac.USUAL, ge=0, le=100)
     scares: bool = False
@@ -352,16 +357,55 @@ def topic_of(p):
     return topic
 
 
-def compose(pid):
-    def work(job):
+# ---------- các bước của video có nhân vật ----------
+# step khi chưa có kịch bản: doc là chờ AI đọc nhân vật, chon là chờ người dùng chốt nhân vật, viet là đã chốt, dich là bản dịch đang dở. Rỗng là không còn gì chờ.
+def compose(pid, chosen=False, fresh=False):
+    """Làm tiếp bước đang dở. Đọc xong nhân vật thì dừng chờ người dùng, trừ video có go. chosen: người dùng đã chốt nhân vật. fresh: đọc lại nội dung mới."""
+    with project_lock:
+        busy(pid)
         p = load(pid)
-        script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"],
-                              lambda x, m: job.update(progress=round(x, 3), message=m), p["voice"], topic_of({**p, "channel": ""} if follows(p) else p) + manner_of(p))
-        unlike_sample(p, script, job)
-        set_mood(p, script, job)
-        set_reads(p, script, job)
-        change_project(pid, lambda now: now.update({**script, "cast": nguoi.keep(now["cast"], script.get("cast", now["cast"]))}))
-    start(pid, "write", "AI đang viết kịch bản", work)
+        reading = p["step"] == "doc" and not chosen
+        if p["step"] == "dich":
+            return start(pid, "write", "AI đang dịch kịch bản", lambda job: translate_script(pid, job))
+        if p["style"] in writer.ACTED and not reading:
+            change_project(pid, lambda now: now.update(step="viet"))
+
+        def work(job):
+            if reading:
+                read_people(pid, job, fresh)
+                if not p["go"]:
+                    return
+                job.update(kind="write", message="AI đang viết kịch bản")
+            write_script(pid, job)
+        start(pid, "cast" if reading else "write", "AI đang tìm nhân vật trong nội dung" if reading else "AI đang viết kịch bản", work)
+
+
+def read_people(pid, job, fresh):
+    job.update(progress=0)
+    p = load(pid)
+    found = buoc.read(p["content"], settings(), p["lang"], p["voice"])
+    change_project(pid, lambda now: now.update(cast=buoc.merge(now["cast"], found, not fresh)[:buoc.MANY], step="viet" if p["go"] else "chon"))
+
+
+def write_script(pid, job):
+    p, step = load(pid), lambda x, m: job.update(progress=round(x, 3), message=m)
+    cast = [{k: v for k, v in c.items() if k != "was"} for c in (p["cast"] if p["recast"] is None else p["recast"])] if p["style"] in writer.ACTED else None
+    script = writer.write(p["content"], settings(), p["lang"], p["length"], p["platform"], p["tone"], p["style"], step, p["voice"], cast, topic_of({**p, "channel": ""} if follows(p) else p) + manner_of(p))
+    unlike_sample(p, script, job, cast)
+    if cast is not None:
+        buoc.only(script, cast, p["content"], p["lang"], settings(), step)
+        script.update(cast=cast, step="", go=False, recast=None)
+    set_mood(p, script, job)
+    set_reads(p, script, job)
+    change_project(pid, lambda now: now.update(script))
+
+
+def translate_script(pid, job):
+    p = load(pid)
+    if not (DATA / p["goc"] / "project.json").exists():
+        raise writer.WriterError("Video gốc đã bị xoá nên không dịch tiếp được.")
+    script = writer.translate({**load(p["goc"]), "voice": p["voice"]}, settings(), p["lang"], lambda x, m: job.update(progress=round(x, 3), message=m))
+    change_project(pid, lambda now: now.update({**script, "step": ""}))
 
 
 @app.get("/api/projects")
@@ -369,7 +413,7 @@ def projects():
     items = every_project()
     return [{"id": p["id"], "title": p["title"] or p["content"][:70], "channel": p["channel"], "created": p["created"], "scenes": len(p["scenes"]),
              "videos": [f for f in p["videos"] if (DATA / p["id"] / f"{f}.mp4").exists()],
-             "seconds": max((v["seconds"] for v in p["videos"].values()), default=0), "posted": bool(p["posts"]), "series": p["series"], "episode": p["episode"], "due": max((x.get("due", 0) for x in p["posts"]), default=0),
+             "seconds": max((v["seconds"] for v in p["videos"].values()), default=0), "step": p["step"], "posted": bool(p["posts"]), "series": p["series"], "episode": p["episode"], "due": max((x.get("due", 0) for x in p["posts"]), default=0),
              "cover": {**{k: p[k] for k in ("style", "cast", "theme", "lang", "host")}, "scenes": p["scenes"][:1], "art": art.used(p["scenes"][:1])} if p["scenes"] else None,
              "running": jobs.get(p["id"], {}).get("state") == "running"} for p in sorted(items, key=lambda p: -p["created"])]
 
@@ -382,7 +426,7 @@ def create(body: NewProject):
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "channel": body.channel, "lang": body.lang, "length": body.length,
          "theme": body.theme, "voice": voice.fit(body.voice, body.lang), "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
-         "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "music": nhac.READY and body.style == "nguoi_que", "scares": nhac.READY and body.style == "nguoi_que", "feel": giong.READY and body.style == "nguoi_que"}
+         "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "go": lich.soft.get(), "music": nhac.READY and body.style == "nguoi_que", "scares": nhac.READY and body.style == "nguoi_que", "feel": giong.READY and body.style == "nguoi_que"}
     p = add_project({**deepcopy(OLD), **p})
     compose(p["id"])
     return view(p)
@@ -401,9 +445,19 @@ def edit(pid: str, body: Edit):
         busy(pid)
         old = load(pid)
         sent = {**old, **body.model_dump(exclude_unset=True)}
+        if old["scenes"]:  # đã có kịch bản thì nội dung gốc chỉ để xem
+            sent["content"] = old["content"]
+        elif "content" in body.model_fields_set and len(sent["content"].strip()) < 20:
+            raise HTTPException(422, "Nội dung quá ngắn.")
         script = writer.clean(sent, old["style"])
-        if not script["scenes"]:
+        if not script["scenes"] and (old["scenes"] or old["style"] not in writer.ACTED):
             raise HTTPException(422, "Cần ít nhất một cảnh có lời đọc.")
+        if not script["scenes"]:
+            sent["recast"] = None
+        if sent["recast"] is not None:  # danh sách chờ viết lại: hình và giọng áp dụng luôn cho kịch bản đang có
+            sent["recast"] = writer.clean_cast(sent["recast"])
+            now = {c["was"]: {k: v for k, v in c.items() if k != "was"} for c in sent["recast"] if c.get("was")}
+            script["cast"] = [{**now[c["name"]], "name": c["name"]} if c["name"] in now else c for c in script["cast"]]
         p = {**sent, **script, "voice": voice.fit(sent["voice"], old["lang"]), "series": writer.text(sent["series"], 60)}
         if p["music"] and p["style"] == "nguoi_que":
             nhac.fill(p["scenes"])
@@ -414,7 +468,20 @@ def edit(pid: str, body: Edit):
 @app.post("/api/projects/{pid}/write")
 def rewrite(pid: str):
     folder(pid)
-    compose(pid)
+    compose(pid, chosen=True)
+    return read(pid)
+
+
+@app.post("/api/projects/{pid}/cast")
+def find_people(pid: str):
+    """Đọc nhân vật từ nội dung, lần đầu bị hỏng hoặc khi nội dung vừa đổi."""
+    with project_lock:
+        busy(pid)
+        p = load(pid)
+        if p["scenes"] or p["step"] not in ("doc", "chon", "viet"):
+            raise HTTPException(422, "Chỉ tìm nhân vật khi video chưa có kịch bản.")
+        change_project(pid, lambda now: now.update(step="doc", go=p["go"] and p["step"] == "doc"))
+        compose(pid, fresh=p["step"] != "doc")
     return read(pid)
 
 
@@ -432,12 +499,8 @@ def translate(pid: str):
     channel = "" if old["platform"] == "tiktok" else old["channel"] if old["channel"] in same else same[0] if len(same) == 1 else ""
     p = add_project({**deepcopy(OLD), **{k: old[k] for k in ("content", "length", "theme", "platform", "host", "style", "formats", "tone", "music", "volume", "scares", "feel") if k in old},
                      "id": secrets.token_hex(6), "created": time.time(), "lang": lang, "channel": channel, "voice": voice.fit(plans[channel]["voice"] if channel else "", lang),
-                     "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}})
-
-    def work(job):
-        script = writer.translate({**old, "voice": p["voice"]}, settings(), lang, lambda x, m: job.update(progress=round(x, 3), message=m))
-        change_project(p["id"], lambda now: now.update(script))
-    start(p["id"], "write", "AI đang dịch kịch bản", work)
+                     "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "step": "dich", "goc": pid})
+    compose(p["id"])
     return view(p)
 
 
@@ -1876,13 +1939,13 @@ def sample_stories(mid: str, body: LikeSample):
         found = [{"id": secrets.token_hex(4), **x, "made": ""} for x in found]
         change_sample(mid, lambda s: s.update(ask=want, stories=found))
         if body.go:
-            job["made"] = make_like(mid, found[0]["id"])["id"]
+            job["made"] = make_like(mid, found[0]["id"], True)["id"]
     start(mid, "stories", "Đang chờ tới lượt", work)
     return view_sample(mid)
 
 
-def make_like(mid, sid):
-    """Video mới từ truyện đã chọn. Lời của mẫu đi cùng để lần viết lại nào cũng so được câu chữ."""
+def make_like(mid, sid, go=False):
+    """Video mới từ truyện đã chọn, go là không dừng ở bước nhân vật. Lời của mẫu đi cùng để lần viết lại nào cũng so được câu chữ."""
     s = load_sample(mid)
     story = next((x for x in s["stories"] if x["id"] == sid), None)
     if not story:
@@ -1893,7 +1956,7 @@ def make_like(mid, sid):
         r = {**r, "teller": "nguoi_dan", "talk": "it" if who == "dan_gian" else "khong"}
     plan = youtube_file()["plans"].get(ask["channel"], {}) if ask["platform"] != "tiktok" else {}
     body = NewProject(content=f"{story['title']}\n\n{story['plot']}", tone=r["tone"], voice=voice.fit(ask["voice"] or plan.get("voice") or voice.DEFAULT, ask["lang"]), **{k: ask[k] for k in ("channel", "platform", "style", "lang", "length", "formats")})
-    p = add_project({**deepcopy(OLD), **body.model_dump(), "id": secrets.token_hex(6), "created": time.time(), "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {},
+    p = add_project({**deepcopy(OLD), **body.model_dump(), "id": secrets.token_hex(6), "created": time.time(), "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "go": go,
                      "mau": {"id": mid, "wish": ask["wish"], "follow": ask.get("follow", "moi"), "manner": mau.manner(r, s["so"], s["seconds"]) + (mau.about(ask["who"], who) if who else ""), "source": f"Tư liệu: {s['title']} {s['url']}".strip() if who else ""}})
     store(DATA / p["id"] / "mau.json", {"said": json.loads((sample_folder(mid) / "loi.json").read_text()), "names": r["names"], "lang": r["lang"], "title": s["title"]})
     change_sample(mid, lambda s: next(x for x in s["stories"] if x["id"] == sid).update(made=p["id"]))
@@ -1917,12 +1980,12 @@ def manner_of(p):
     return like["manner"] + (f"\n- Người làm video muốn: {like['wish']}" if like["wish"] else "") if like else ""
 
 
-def unlike_sample(p, script, job):
+def unlike_sample(p, script, job, cast=None):
     """Không để câu nào của kịch bản giống lời video mẫu."""
     if p.get("mau"):
         sample = json.loads((DATA / p["id"] / "mau.json").read_text())
         source = p["mau"].get("source")
-        script["mau"] = {**p["mau"], "so": mau.unlike(script, {**sample, "names": []} if source else sample, p["lang"], settings(), lambda x, m: job.update(progress=round(x, 3), message=m), p["mau"]["wish"], follows(p), mau.QUOTES if source else 0)}
+        script["mau"] = {**p["mau"], "so": mau.unlike(script, {**sample, "names": []} if source else sample, p["lang"], settings(), lambda x, m: job.update(progress=round(x, 3), message=m), " ".join([p["mau"]["wish"], *(c["name"] for c in cast or [])]), follows(p), mau.QUOTES if source else 0)}
         if source:
             script["description"] = f"{script['description']}\n\n{source}".strip()
     return script
@@ -2174,7 +2237,7 @@ def figures_file():
 
 
 def view_figures():
-    return {"parts": nguoi.PARTS, "colors": nguoi.COLORS, "extras": nguoi.EXTRAS, "usual": nguoi.USUAL, "saved": figures_file()}
+    return {"parts": nguoi.PARTS, "colors": nguoi.COLORS, "extras": nguoi.EXTRAS, "usual": nguoi.USUAL, "first": nguoi.FIRST, "saved": figures_file()}
 
 
 def change_figures(change):

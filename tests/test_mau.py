@@ -6,7 +6,7 @@ os.environ.setdefault("VIDEO_TOOL_DATA", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
 from fastapi.testclient import TestClient
-import app, mau
+import app, buoc, mau
 
 
 class Measures(unittest.TestCase):
@@ -262,6 +262,8 @@ class Page(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.data = Path(tmp.name)
         self.write = lambda content, cfg, *a: {**script("Harold ran home.", "The old bus driver never opened the back door after midnight."), "content_seen": content, "manner": a[-1]}
         def ask(system, user, cfg, schema):
+            if schema in (buoc.PEOPLE, buoc.NAMES):
+                return {"people": []}
             if schema is mau.REPORT:
                 return {**RAW, "code": "48213"}
             if schema is mau.goiy.IDEAS:
@@ -344,6 +346,8 @@ class Page(unittest.TestCase):
         s = self.wait("mau/" + mid)
         self.assertEqual(len(s["stories"]), 3)
         pid = self.web.post(f"/api/mau/{mid}/truyen/{s['stories'][1]['id']}").json()["id"]
+        self.assertEqual(self.wait("projects/" + pid)["scenes"], [])  # dừng ở bước nhân vật
+        self.web.post(f"/api/projects/{pid}/write")
         p = self.wait("projects/" + pid)
         self.assertEqual((p["job"]["state"], p["content"].split("\n")[0], p["length"], p["style"]), ("done", "Truyện B", "ngan", "nguoi_que"))
         self.assertNotIn("Harold", json.dumps(p["scenes"])); self.assertIn("Rain hid", json.dumps(p["scenes"]))
