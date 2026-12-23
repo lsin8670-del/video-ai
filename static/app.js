@@ -56,7 +56,12 @@ function segment(label, options, value, pick, className = "seg", face = v => v) 
 }
 const titled = (label, node) => el("div", {}, el("span", { className: "label" }, label), node);
 
-function toast(text) { const t = document.getElementById("toast"); t.textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => t.textContent = "", 5000); }
+function toast(text) { const t = document.getElementById("toast"); t.textContent = text; clearTimeout(toast.t);
+  if (t.matches(":popover-open")) t.hidePopover();
+  if (!text) return;
+  t.showPopover();  // mở lại để nằm trên cả hộp thoại đang mở
+  toast.t = setTimeout(() => toast(""), 5000);
+}
 async function api(path, method = "GET", body) {
   let r;
   try { r = await fetch("/api" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) }); }
