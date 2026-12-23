@@ -24,13 +24,19 @@ class Yielded(writer.WriterError):
     """Việc của lịch tự dừng."""
 
 
+class Halted(Exception):
+    """Người dùng bấm Dừng."""
+
+
 class Job(dict):
     """Một việc trong hàng. Việc của lịch thấy có việc người dùng bấm thì dừng ở lần báo tiến độ kế tiếp, đoạn hình và giọng đã xong được dùng lại."""
     def __init__(self, jobs, **about):
         super().__init__(about)
-        self.jobs, self.soft, self.stopped, self.yielded, self.review = jobs, soft.get(), False, False, None
+        self.jobs, self.soft, self.stopped, self.yielded, self.review, self.halt = jobs, soft.get(), False, False, None, False
 
     def update(self, **new):
+        if self.halt and "progress" in new and "state" not in new:
+            raise Halted("Đã dừng.")
         if self.soft and "progress" in new and "state" not in new and (self.stopped or any(running(j) and not getattr(j, "soft", False) for j in list(self.jobs.values()))):
             self.yielded = True
             raise Yielded("Đã nhường cho việc bạn vừa bấm. Lịch sẽ tự làm tiếp.")

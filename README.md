@@ -2,12 +2,22 @@
 
 Dán nội dung, chọn nơi đăng (YouTube, YouTube Shorts hoặc TikTok), AI chia cảnh và viết lời đọc, xem và sửa, rồi xuất video 16:9, 9:16 hoặc cả hai, có giọng đọc, hình minh hoạ và nhân vật dẫn chuyện. Chạy trên CPU.
 
-Có hai kiểu video:
+Có ba kiểu video:
 
 - **Sơ đồ động**: chữ, số liệu, biểu đồ, hình minh hoạ và nhân vật dẫn chuyện.
 - **Kể chuyện người que**: người que vẽ tay diễn lại câu chuyện trong các bối cảnh, có thời tiết và tiếng động. AI chọn bối cảnh và hành động theo từng câu, sửa được trên trang. Có sẵn cảnh Việt Nam như đình làng, giếng cổ, bến đò, và các loại ma như Ma Da, Ma Trơi, Ma Xó, Ma Lai (chọn trong bước "Nhân vật").
+- **Tóm tắt tác phẩm**: phim vẽ tay kể lại một tác phẩm văn học trong 3 tới 30 phút, có người kể chuyện, chia theo chương.
 
 Video người que đi qua bốn bước: **Nội dung**, **Nhân vật**, **Kịch bản**, **Video và đăng**. AI đọc nội dung và liệt kê nhân vật rồi dừng lại. Bạn chỉnh hình, giọng, vai, thêm hoặc bớt người, xong bấm **Viết kịch bản**. Kịch bản chỉ dùng đúng những nhân vật đó. Để trống thì video chỉ có người dẫn truyện. Khi đã có kịch bản, đổi hình và giọng áp dụng ngay, còn thêm, bớt, đổi tên thì phải viết lại. Lịch làm video và nút **Viết luôn** không dừng ở bước Nhân vật.
+
+Video tóm tắt tác phẩm cũng đi qua bốn bước đó, chỉ cần tên tác phẩm:
+
+1. **Nội dung**: AI lập dàn ý rồi dừng. Bạn sửa, thêm, bớt, đổi thứ tự chương. Trang ghi tác phẩm có thể còn được bảo hộ hay không, tính theo năm mất của tác giả.
+2. **Nhân vật**: mỗi người có thể có vài dáng theo thời gian. Bấm **Viết kịch bản** thì AI mới viết.
+3. **Kịch bản**: sửa từng câu, đổi từng hình, viết lại từng chương. Đánh dấu dần các mục trong **Cần kiểm tra**.
+4. **Video và đăng**: mỗi phút phim mất khoảng 8 phút để làm. Bấm **Dừng** hoặc tool bị tắt thì lần sau làm tiếp, giữ lại các đoạn đã vẽ. Mô tả khi đăng có thêm tên tác phẩm, tác giả và mốc giờ các chương.
+
+Kiểu này chỉ có tiếng Việt, chưa dùng được trong lịch làm video.
 
 ## Cài đặt
 
@@ -155,7 +165,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `giong.py`: cách đọc từng câu, chỉnh tiếng và AI chọn.
 - `nguoi.py`, `anh.py`: các phần của hình nhân vật, và đọc ảnh thành các phần đó.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que, `nguoi.js` là hình nhân vật riêng.
-- `vanhoc.py`, `stage/vanhoc*.js`: kiểu tóm tắt tác phẩm, xem mục dưới.
+- `tacpham.py`, `vanhoc.py`, `stage/vanhoc*.js`: kiểu tóm tắt tác phẩm, xem mục dưới.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
 - `nhac.py`: tổng hợp nhạc nền, tiếng giật mình, trộn với giọng đọc.
 - `art.py`: tìm hình minh hoạ theo emoji, thêm vài hình tự vẽ.
@@ -165,13 +175,15 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 
 ### Kiểu tóm tắt tác phẩm
 
-Chưa có trên trang, chỉ gọi được bằng mã. `vanhoc.write(tên tác phẩm, cfg, content=tư liệu dán thêm, minutes=10)` trả về project để đưa thẳng cho `render.build`:
+`tacpham.py` lo các bước trên trang, `vanhoc.py` hỏi AI và giữ danh sách những gì vẽ được, `stage/vanhoc*.js` vẽ. Gọi bằng mã: `vanhoc.write(tên tác phẩm, cfg, content=tư liệu dán thêm, minutes=10)` trả về project để đưa thẳng cho `render.build`.
+
+- `book`: dàn ý, việc cần kiểm tra và phần đang viết hoặc đang làm dở, chỉ có khi tạo từ trang.
 
 - `check`: những điều AI không chắc, cần kiểm tra trước khi đăng. `rights`: tác phẩm có thể còn được bảo hộ hay không, tính theo năm mất của tác giả.
 - `cast[].looks`: các dáng của nhân vật, dáng sau chỉ ghi chỗ khác dáng liền trước.
 - `scenes[].shots`: hình bắt đầu ở câu `line`, gồm cỡ hình `view`, nơi chốn `back`, `light`, `weather`, `move`, đồ vật `items`, người `people` và đám đông `crowd`. Vị trí `x` từ 0 đến 100, độ sâu `z` là `xa`, `giua` hoặc `gan`.
 
-Thêm một đồ vật, trang phục hay nơi chốn: vẽ trong `stage/vanhoc-vat.js`, `stage/vanhoc-nguoi.js` hoặc `stage/vanhoc.js`, rồi ghi tên và mô tả vào danh sách cùng loại trong `vanhoc.py` để AI biết. Test báo khi hai bên lệch nhau.
+Thêm một đồ vật, trang phục hay nơi chốn: vẽ trong `stage/vanhoc-vat.js`, `stage/vanhoc-nguoi.js` hoặc `stage/vanhoc.js`, rồi ghi tên và mô tả vào danh sách cùng loại trong `vanhoc.py` để AI biết, trang cho chọn theo đúng danh sách đó. Test báo khi hai bên lệch nhau.
 
 Chạy test: cài Google Chrome, `uv pip install --python .venv/bin/python playwright`, rồi `.venv/bin/python -m unittest discover -s tests`
 

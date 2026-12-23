@@ -81,7 +81,7 @@ def clean_cast(cast):
             if text(x.get("number"), 5):
                 look["number"] = text(x["number"], 5)
             looks.append({"when": text(x.get("when"), 120), **look})
-        out[name] = {"name": name, "looks": looks}
+        out[name] = {"name": name, **({"role": text(c["role"], 120)} if text(c.get("role"), 120) else {}), "looks": looks}
     return list(out.values())
 
 
@@ -118,7 +118,7 @@ def clean(script):
         shots = [x for x in (clean_shot(x, cast, len(lines), place) for x in dicts(s.get("shots"), 30)) if x]
         if lines:
             shots = sorted(shots, key=lambda x: x["line"]) or [clean_shot({}, cast, 1, place)]
-            scenes.append({"lines": lines, "heading": text(s.get("heading"), 70), "sub": text(s.get("sub"), 80), "tune": one(s.get("tune"), writer.TUNES, "yen"), "items": [], "shots": shots})
+            scenes.append({"lines": lines, "heading": text(s.get("heading"), 70), "sub": text(s.get("sub"), 80), "tune": one(s.get("tune"), writer.TUNES, "yen"), "items": [], "shots": shots, **({"chapter": number(s["chapter"], 1, 99, 1)} if s.get("chapter") else {})})
     a = script.get("author") if isinstance(script.get("author"), dict) else {}
     author = {"name": text(a.get("name"), 60), "born": number(a.get("born"), -900, 2100, None), "died": number(a.get("died"), -900, 2100, None), "alive": a.get("alive") is True}
     return {**{k: text(script.get(k), n) for k, n in (("title", 100), ("work", 90), ("caption", 2000), ("question", 300), ("reflection", 600))}, "description": str(script.get("description") or "").replace("\u2014", "-").strip()[:3000], "author": author, "year": number(script.get("year"), -900, 2100, None), "place": place,
@@ -200,6 +200,16 @@ def cuts(scene, tm):
     return [[a, b] for a, b in zip(at, [*at[1:], length])]
 
 
+def part(base, timings, a, b):
+    """Mọi thứ làm đổi hình của đoạn từ cảnh a tới trước cảnh b. Cảnh liền trước chỉ góp hình cuối đang mờ dần, cảnh có tên chương mở từ nền tối nên không cần tới nó."""
+    scenes, before = base["scenes"][a:b], None
+    if a and not scenes[0]["heading"]:
+        last = base["scenes"][a - 1]
+        before = [last["shots"][-1], cuts(last, timings[a - 1])[-1]]
+    seen = {p["who"] for x in [*(x for s in scenes for x in s["shots"]), *(before or [])[:1]] for p in x["people"]}
+    return [{**base, "scenes": scenes, "cast": [c for c in base["cast"] if c["name"] in seen]}, timings[a:b], before, a > 0, b == len(timings) or bool(base["scenes"][b]["heading"])]
+
+
 # ---------- viết ----------
 _text, _int, _words = {"type": "string"}, {"type": "integer"}, {"type": "array", "items": {"type": "string"}}
 _obj = lambda **props: {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
@@ -208,7 +218,7 @@ _in = lambda options: {"type": "string", "enum": list(options)}
 _say = _list(_obj(word=_text, spoken=_text))
 _look = {**{k: _in([*v, ""]) for k, v in LOOK.items()}, "marks": _list(_in(MARKS)), "number": _text, "when": _text}
 OUTLINE = _obj(work=_text, author=_obj(name=_text, born={"type": ["integer", "null"]}, died={"type": ["integer", "null"]}, alive={"type": "boolean"}), year={"type": ["integer", "null"]}, place=_in(("viet", "au")), title=_text, description=_text, tags=_words,
-               question=_text, chapters=_list(_obj(name=_text, plot=_text, minutes={"type": "number"})), reflection=_text, cast=_list(_obj(name=_text, looks=_list(_obj(**_look)))), check=_words, say=_say)
+               question=_text, chapters=_list(_obj(name=_text, plot=_text, minutes={"type": "number"})), reflection=_text, cast=_list(_obj(name=_text, role=_text, looks=_list(_obj(**_look)))), check=_words, say=_say)
 TOLD = _obj(lines=_words, check=_words, say=_say)
 SHOT = _obj(line=_int, view=_in(VIEWS), back=_in(BACKS), light=_in(LIGHTS), weather=_in(WEATHERS), move=_in(MOVES), items=_list(_obj(what=_in([*ITEMS, *OBJECTS]), x=_int, z=_in(DEPTHS), size=_in(STEPS), text=_text)),
             people=_list(_obj(who=_text, look=_int, x=_int, z=_in(DEPTHS), pose=_in(POSES), mood=_in(MOODS), face=_in(("trai", "phai")), hold=_in(["khong", *OBJECTS]))), crowd={"anyOf": [_obj(kind=_in(CROWDS), many=_int, mood=_in(MOODS)), {"type": "null"}]})
@@ -250,7 +260,7 @@ Phim dài khoảng {minutes:g} phút, một người kể chuyện điềm tĩnh
 - title dưới 70 ký tự, description 2-3 câu, tags 5-8 thẻ. say: tên riêng nước ngoài kèm phiên âm bằng âm tiết tiếng Việt, tên Việt thì không cần.
 - {SAFE}
 
-cast: 2-9 nhân vật có mặt trên hình, name là tên hay gọi. looks[0] là dáng lúc xuất hiện đầu tiên theo dòng đời, ghi đủ mọi mục. Các looks sau cho lúc họ khác đi rõ rệt (còn nhỏ, già đi, sau khi ở tù, sa sút), when nói rõ lúc nào, mục nào giống dáng liền trước thì để chuỗi rỗng, marks ghi đủ lại. Người kể từ lúc còn bé thì looks[0] là lúc bé. Trẻ sơ sinh không cần dáng riêng.
+cast: 2-9 nhân vật có mặt trên hình, name là tên hay gọi, role là một câu dưới 12 từ cho biết người đó là ai trong chuyện. looks[0] là dáng lúc xuất hiện đầu tiên theo dòng đời, ghi đủ mọi mục. Các looks sau cho lúc họ khác đi rõ rệt (còn nhỏ, già đi, sau khi ở tù, sa sút), when nói rõ lúc nào, mục nào giống dáng liền trước thì để chuỗi rỗng, marks ghi đủ lại. Người kể từ lúc còn bé thì looks[0] là lúc bé. Trẻ sơ sinh không cần dáng riêng.
 - outfit: {writer.named(OUTFITS)}
 - hair: {_short(HAIRS)}. beard: {_short(BEARDS)}. hat: {_short(HATS)}. marks: {_short(MARKS)}.
 - main màu áo, sub màu phụ, hatc màu mũ: {_short(COLORS)}. age: {_short(AGES)}. skin: a (người Á), au (người Âu). number: số trên áo tù, không có thì rỗng.
@@ -285,7 +295,7 @@ Viết {"" if parts == 1 else f"phần {part}/{parts} của "}chương {n + 1} "
 - {SAFE}
 - Số viết bằng chữ số khi là năm, còn lại viết bằng chữ. Không emoji, markdown, dấu gạch ngang dài.
 - say: tên nước ngoài có trong lines kèm phiên âm bằng âm tiết tiếng Việt."""
-    about = {k: plan[k] for k in ("work", "author", "year", "question", "reflection")} | {"cast": [x["name"] for x in plan["cast"]], "chapters": [{"n": i, "name": x["name"], "plot": x["plot"]} for i, x in enumerate(plan["chapters"], 1)], "check": plan["check"]}
+    about = {k: plan[k] for k in ("work", "author", "year", "question", "reflection")} | {"cast": [x["name"] + (f" ({x['role']})" if x.get("role") else "") for x in plan["cast"]], "chapters": [{"n": i, "name": x["name"], "plot": x["plot"]} for i, x in enumerate(plan["chapters"], 1)], "check": plan["check"]}
     user = tag("dan_y", json.dumps(about, ensure_ascii=False)) + "\n" + tag("da_ke", "\n".join(told)) + ("\n" + tag("tu_lieu", content[:60000]) if content.strip() else "")
     got = writer.ask(system, user, cfg, TOLD)
     lines = [t for t in (text(x, 400) for x in rows(got.get("lines"), 400)) if t]

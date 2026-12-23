@@ -24,7 +24,7 @@ from voice import SR
 ROOT = Path(__file__).parent
 FPS = 30
 LEAD, GAP, TAIL = 0.5, 0.32, 0.75
-VOICE = 0.25  # phần thanh tiến độ dành cho giọng đọc
+VOICE, DRAWN = 0.25, 0.97  # thanh tiến độ khi đọc xong và khi vẽ xong
 MOUTH = 15  # số lần đo độ mở miệng mỗi giây, khớp với stage.js
 FORMATS = {"ngang": (1920, 1080), "doc": (1080, 1920)}
 STORIES = {"nguoi_que": sound.track, "van_hoc": vanhoc.track}  # các kiểu kể chuyện và cách làm dải tiếng động
@@ -62,15 +62,18 @@ def scene_audio(project, index, folder):
     return clip, timing
 
 
-def pieces(timings, seconds=90):
-    """Chia phim thành các đoạn liền cảnh, mỗi đoạn khoảng seconds giây. Trả về (cảnh đầu, cảnh sau cuối)."""
+def pieces(timings, seconds=90, stops=()):
+    """Chia phim thành các đoạn liền cảnh, mỗi đoạn khoảng seconds giây. Trả về (cảnh đầu, cảnh sau cuối). stops là các cảnh luôn mở đoạn mới."""
     out, first, frames = [], 0, 0
     for i, t in enumerate(timings):
+        if i in stops and i > first:
+            out.append((first, i))
+            first, frames = i, 0
         frames += t["frames"]
         if frames >= seconds * FPS or i == len(timings) - 1:
             out.append((first, i + 1))
             first, frames = i + 1, 0
-    if len(out) > 1 and sum(t["frames"] for t in timings[out[-1][0]:]) < seconds * FPS / 3:  # đuôi quá ngắn thì nhập vào đoạn trước
+    if len(out) > 1 and out[-1][0] not in stops and sum(t["frames"] for t in timings[out[-1][0]:]) < seconds * FPS / 3:  # đuôi quá ngắn thì nhập vào đoạn trước
         (a, _), (_, b) = out[-2:]
         out[-2:] = [(a, b)]
     return out
@@ -82,17 +85,23 @@ def draw(project, timings, fmt, work, kept, progress):
     starts = np.cumsum([0] + [t["frames"] for t in timings])
     stage = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((ROOT / "stage").iterdir()))).hexdigest()
     base = {k: project[k] for k in ("style", "cast", "scenes", "theme", "lang", "host")} | {"scenes": nhac.bare(project["scenes"]), "cast": nguoi.bare(project["cast"])}
-    files = []
-    for a, b in pieces(timings):
-        told = project["style"] in STORIES  # kiểu sơ đồ đổi màu theo thứ tự cảnh và nháy mắt theo giờ của cả phim
+    parts, chapter = [], [s.get("chapter") for s in project["scenes"]]
+    told = project["style"] in STORIES  # kiểu sơ đồ đổi màu theo thứ tự cảnh và nháy mắt theo giờ của cả phim
+    for a, b in pieces(timings, stops=[i for i in range(1, len(chapter)) if chapter[i] != chapter[i - 1]]):
         key = [stage, fmt, {**base, "scenes": base["scenes"][max(a - 1, 0):b]}, timings[max(a - 1, 0):b], a > 0, b == len(timings), None if told else [a, len(timings), int(starts[a])]]
+        if project["style"] == "van_hoc":
+            key = [stage, fmt, *vanhoc.part(base, timings, a, b)]
         path = kept / (f"{fmt}-" + hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:24] + ".mp4")
+        parts.append((a, b, path))
+    files, have = [path for _, _, path in parts], sum(int(starts[b] - starts[a]) for a, b, path in parts if path.exists())
+    progress(have / starts[-1])
+    for a, b, path in parts:
         if not path.exists():
             film = {"project": {**base, "art": art.used(project["scenes"])}, "timings": timings, "fmt": fmt, "from": int(starts[a]) / FPS}
             frames = int(starts[b] - starts[a])
-            _film(film, frames, fmt, work, lambda x: progress((starts[a] + x * frames) / starts[-1])).replace(path)
-        files.append(path)
-        progress(starts[b] / starts[-1])
+            _film(film, frames, fmt, work, lambda x: progress((have + x * frames) / starts[-1])).replace(path)
+            have += frames
+            progress(have / starts[-1])
     for old in kept.glob(f"{fmt}-*.mp4"):
         if old not in files:
             old.unlink()
@@ -189,7 +198,7 @@ def build(project, folder, formats, progress):
             if not tracks[f].exists():
                 voice.save(tracks[f], nhac.mix(project, timings, speech, told(project, timings, f, len(speech))) if told else speech)
         levels = {t: loudness(t) for t in set(tracks.values())}
-        part = (0.97 - VOICE) / len(formats)
+        part = (DRAWN - VOICE) / len(formats)
         for n, f in enumerate(formats):
             picture = draw(project, timings, f, work, folder / "hinh", lambda x: progress(VOICE + part * (n + x), "Đang vẽ hình"))
             tmp = work / f"{f}-xong.mp4"

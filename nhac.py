@@ -253,8 +253,8 @@ def fill(scenes):
 
 
 def bare(scenes):
-    """Các cảnh không kèm nhạc, chỗ giật mình và cách đọc, phần hình chỉ cần biết qua thời gian của cảnh."""
-    return [{k: v for k, v in s.items() if k not in ("tune", "scare", "reads")} for s in scenes]
+    """Các cảnh không kèm nhạc, chỗ giật mình và cách đọc, phần hình chỉ cần biết qua thời gian của cảnh. Số chương cũng không vẽ ra."""
+    return [{k: v for k, v in s.items() if k not in ("tune", "scare", "reads", "chapter")} for s in scenes]
 
 
 def scare(project, scene):

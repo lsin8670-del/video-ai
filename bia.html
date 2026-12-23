@@ -16,6 +16,10 @@ canvas, svg { display: block; }
 <script src="stage.js"></script>
 <script src="story.js"></script>
 <script src="nguoi.js"></script>
+<script src="vanhoc-but.js"></script>
+<script src="vanhoc-nguoi.js"></script>
+<script src="vanhoc-vat.js"></script>
+<script src="vanhoc.js"></script>
 <script src="data.js"></script>
 </head>
 <body>
@@ -62,10 +66,16 @@ function chart(project, { text, scene }) {
   put(words.getContext("2d"), text, project.host === "khong" && !scene.icon ? 1700 : 1060, project.theme === "vang" ? "#FF7A66" : undefined);
   return [film.svg, words];
 }
+/* Kiểu tóm tắt tác phẩm: hình của phim, tối dần về bên trái cho dễ đọc chữ. */
+function painted(project, { text, scene }) {
+  const film = Stage.film({ ...project, scenes: [scene] }, [{ starts: [0], ends: [0], frames: 300, still: true }], "ngang"), pen = film.svg.getContext("2d"); film.draw(1);
+  const shade = pen.createLinearGradient(0, 0, W * .6, 0); shade.addColorStop(0, "rgba(0,0,0,.72)"); shade.addColorStop(.6, "rgba(0,0,0,.45)"); shade.addColorStop(1, "rgba(0,0,0,0)"); pen.fillStyle = shade; pen.fillRect(0, 0, W, H);
+  put(pen, text, 870); return film.svg;
+}
 Stage.ready(VIDEO.project.art).then(() => {
   const covers = VIDEO.covers.map(cover => {
     const box = document.createElement("div"); box.className = "cover";
-    box.append(...cover.scene.beats ? [shoot(VIDEO.project, cover)] : chart(VIDEO.project, cover));
+    box.append(...cover.scene.shots ? [painted(VIDEO.project, cover)] : cover.scene.beats ? [shoot(VIDEO.project, cover)] : chart(VIDEO.project, cover));
     return box;
   });
   const clock = { t: 0 }, root = document.getElementById("root");

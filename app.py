@@ -39,6 +39,7 @@ import render
 import shorts
 import soat
 import stats
+import tacpham
 import tiktok
 import tuan
 import traloi
@@ -54,7 +55,7 @@ PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", URL.split("://")[-1]}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}, "music": False, "volume": nhac.USUAL, "scares": False, "feel": False, "step": "", "go": False, "recast": None}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}, "music": False, "volume": nhac.USUAL, "scares": False, "feel": False, "step": "", "go": False, "recast": None, "book": None}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 project_lock = RLock()
 
@@ -84,8 +85,10 @@ def load(pid):
     p = {**deepcopy(OLD), **json.loads((folder(pid) / "project.json").read_text())}
     if p["platform"] == "ca_hai":  # lựa chọn cũ, nay YouTube và TikTok tách riêng
         p["platform"] = "youtube"
-    fresh = writer.clean(p, p["style"])
     p["voice"] = voice.fit(p["voice"], p["lang"])
+    if p["style"] == tacpham.STYLE:
+        return {**p, **tacpham.clean(p)}
+    fresh = writer.clean(p, p["style"])
     p["scenes"], p["cast"] = fresh["scenes"], fresh["cast"]  # kịch bản cũ chưa có hình và nét mặt
     if p["style"] in writer.ACTED and not p["scenes"]:
         p["step"] = p["step"] or "doc"
@@ -113,6 +116,9 @@ def change_project(pid, change):
 
 
 def digest(p):
+    if p["style"] == tacpham.STYLE:
+        parts = [nhac.bare(p["scenes"]), p["say"], p["style"], p["lang"], p["voice"], nguoi.bare(p["cast"])] + nhac.marks(p)
+        return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
     look = [p["style"], nguoi.bare(p["cast"])] if p["style"] == "nguoi_que" else [p["theme"], p["host"]]
     parts = [nhac.bare(p["scenes"]), p["say"], look[0], p["lang"], p["voice"], look[1]] + (nhac.marks(p) + giong.marks(p) if p["style"] == "nguoi_que" else [])
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
@@ -194,8 +200,9 @@ def settings():
 def view(p):
     job = jobs.get(p["id"])
     videos = {f: v for f, v in p["videos"].items() if (DATA / p["id"] / f"{f}.mp4").exists()}
-    return {**p, "videos": {f: {"seconds": v["seconds"], "made": v["made"], "stale": v["digest"] != digest(p)} for f, v in videos.items()},
-            "covers": p["covers"] if (DATA / p["id"] / "bia-1.jpg").exists() else [], "subs": fresh_subs(p), "shorts": auto_state(p), "job": job, "art": art.used(p["scenes"]), "warnings": [writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
+    return {**p, "videos": {f: {"seconds": v["seconds"], "made": v["made"], "stale": v["digest"] != digest(p), **({"marks": v["marks"]} if "marks" in v else {})} for f, v in videos.items()},
+            **({"tail": tacpham.tail(p), "book": {**p["book"], "draft": [{"chapter": d["chapter"], "part": d["part"]} for d in p["book"]["draft"]]}} if p["style"] == tacpham.STYLE else {}),
+            "covers": p["covers"] if (DATA / p["id"] / "bia-1.jpg").exists() else [], "subs": fresh_subs(p), "shorts": auto_state(p), "job": job, "art": art.used(p["scenes"]), "warnings": [[] if p["style"] == tacpham.STYLE else writer.unsupported_numbers(s, p["content"]) for s in p["scenes"]]}
 
 
 def job_of(pid):
@@ -221,6 +228,8 @@ def start(pid, kind, message, work):
             job.update(state="failed", message=str(e))
         except HTTPException as e:
             job.update(state="failed", message=e.detail)
+        except lich.Halted as e:
+            job.update(state="stopped", message=str(e))
         except Exception:
             logging.exception("Việc %s của %s lỗi", kind, pid)
             job.update(state="failed", message="Có lỗi khi xử lý. Hãy thử lại, chi tiết nằm trong log của tool.")
@@ -246,13 +255,15 @@ SubLang = Literal[tuple(phude.LANGS)]
 
 class NewProject(BaseModel):
     channel: str = Field("", max_length=100)
-    style: Style = "so_do"
+    style: Style | Literal[tacpham.STYLE] = "so_do"
+    work: str = Field("", max_length=90)  # hai mục này của kiểu tóm tắt tác phẩm, kiểu đó không bắt buộc có content
+    minutes: Literal[tacpham.MINUTES] = 10
     voice: Voice = voice.DEFAULT
     platform: Platform = "youtube"
     formats: Formats = ["ngang"]
     host: Host = "nu"
     tone: Tone = "gan_gui"
-    content: str = Field(min_length=20, max_length=60000)
+    content: str = Field("", max_length=60000)
     lang: Lang = "vi"
     length: Length = "vua"
     theme: str = Field("vang", pattern="^(vang|xanh|la|cam)$")
@@ -275,6 +286,7 @@ class Edit(BaseModel):
     cast: list[dict] = []
     scenes: list[dict] = []
     recast: list[dict] | None = None
+    book: dict | None = None
     music: bool = False
     volume: int = Field(nhac.USUAL, ge=0, le=100)
     scares: bool = False
@@ -364,6 +376,16 @@ def compose(pid, chosen=False, fresh=False):
     with project_lock:
         busy(pid)
         p = load(pid)
+        if p["style"] == tacpham.STYLE:
+            if p["step"] == tacpham.WAIT and not chosen:
+                return start(pid, "outline", "AI đang lập dàn ý", lambda job: outline_work(pid))
+            try:
+                tacpham.ready(p)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+            if not p["scenes"]:
+                change_project(pid, lambda now: now.update(step=tacpham.WRITING))
+            return start(pid, "write", "AI đang viết lời kể", lambda job: write_work(pid, job))
         reading = p["step"] == "doc" and not chosen
         if p["step"] == "dich":
             return start(pid, "write", "AI đang dịch kịch bản", lambda job: translate_script(pid, job))
@@ -400,6 +422,18 @@ def write_script(pid, job):
     change_project(pid, lambda now: now.update(script))
 
 
+def outline_work(pid):
+    got = tacpham.outline(load(pid), settings())
+    change_project(pid, lambda now: now.update(got))
+
+
+def write_work(pid, job):
+    """Viết các phần còn thiếu, xong phần nào ghi ngay phần đó nên bị ngắt thì lần sau viết tiếp."""
+    keep = lambda one: change_project(pid, lambda now: now["book"]["draft"].append(one))
+    tacpham.write(load(pid), settings(), keep, lambda x, m: job.update(progress=round(x, 3), message=m))
+    change_project(pid, lambda now: now.update(tacpham.finished(now)))
+
+
 def translate_script(pid, job):
     p = load(pid)
     if not (DATA / p["goc"] / "project.json").exists():
@@ -411,7 +445,7 @@ def translate_script(pid, job):
 @app.get("/api/projects")
 def projects():
     items = every_project()
-    return [{"id": p["id"], "title": p["title"] or p["content"][:70], "channel": p["channel"], "created": p["created"], "scenes": len(p["scenes"]),
+    return [{"id": p["id"], "style": p["style"], "title": p["title"] or p["content"][:70], "channel": p["channel"], "created": p["created"], "scenes": len(p["scenes"]),
              "videos": [f for f in p["videos"] if (DATA / p["id"] / f"{f}.mp4").exists()],
              "seconds": max((v["seconds"] for v in p["videos"].values()), default=0), "step": p["step"], "posted": bool(p["posts"]), "series": p["series"], "episode": p["episode"], "due": max((x.get("due", 0) for x in p["posts"]), default=0),
              "cover": {**{k: p[k] for k in ("style", "cast", "theme", "lang", "host")}, "scenes": p["scenes"][:1], "art": art.used(p["scenes"][:1])} if p["scenes"] else None,
@@ -420,6 +454,8 @@ def projects():
 
 @app.post("/api/projects")
 def create(body: NewProject):
+    if body.style == tacpham.STYLE:
+        return create_work(body)
     if len(body.content.strip()) < 20:
         raise HTTPException(422, "Nội dung quá ngắn.")
     if body.platform == "shorts" and body.length not in ("ngan", "vua"):
@@ -430,6 +466,19 @@ def create(body: NewProject):
     p = add_project({**deepcopy(OLD), **p})
     compose(p["id"])
     return view(p)
+
+
+def create_work(body):
+    """Video tóm tắt tác phẩm: chỉ cần tên, tư liệu dán thêm là tuỳ ý. Lời kể chỉ có tiếng Việt."""
+    if not writer.text(body.work, 90):
+        raise HTTPException(422, "Hãy ghi tên tác phẩm.")
+    if body.platform == "shorts":
+        raise HTTPException(422, "Video tóm tắt dài hơn mức của YouTube Shorts. Hãy làm video thường rồi cắt Shorts.")
+    p = add_project({**deepcopy(OLD), "id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "channel": body.channel, "lang": "vi", "length": "vua", "theme": body.theme,
+                     "voice": voice.fit(body.voice, "vi"), "platform": body.platform, "host": "khong", "style": body.style, "formats": body.formats, "tone": "ke_chuyen", "title": body.work.strip(), "description": "", "tags": [], "say": [],
+                     "scenes": [], "videos": {}, "music": nhac.READY, "step": tacpham.WAIT, "book": tacpham.fresh(body.work, body.minutes)})
+    compose(p["id"])
+    return view(load(p["id"]))
 
 
 @app.get("/api/projects/{pid}")
@@ -447,7 +496,17 @@ def edit(pid: str, body: Edit):
         sent = {**old, **body.model_dump(exclude_unset=True)}
         if old["scenes"]:  # đã có kịch bản thì nội dung gốc chỉ để xem
             sent["content"] = old["content"]
-        elif "content" in body.model_fields_set and len(sent["content"].strip()) < 20:
+        if old["style"] == tacpham.STYLE:
+            try:
+                script = tacpham.edit(old, sent)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+            if old["scenes"] and not script["scenes"]:
+                raise HTTPException(422, "Cần ít nhất một cảnh có lời đọc.")
+            p = {**sent, **script, "lang": "vi", "voice": voice.fit(sent["voice"], "vi"), "series": writer.text(sent["series"], 60)}
+            save(p)
+            return view(p)
+        if not old["scenes"] and "content" in body.model_fields_set and len(sent["content"].strip()) < 20:
             raise HTTPException(422, "Nội dung quá ngắn.")
         script = writer.clean(sent, old["style"])
         if not script["scenes"] and (old["scenes"] or old["style"] not in writer.ACTED):
@@ -478,11 +537,83 @@ def find_people(pid: str):
     with project_lock:
         busy(pid)
         p = load(pid)
-        if p["scenes"] or p["step"] not in ("doc", "chon", "viet"):
+        if p["scenes"] or p["style"] == tacpham.STYLE or p["step"] not in ("doc", "chon", "viet"):
             raise HTTPException(422, "Chỉ tìm nhân vật khi video chưa có kịch bản.")
         change_project(pid, lambda now: now.update(step="doc", go=p["go"] and p["step"] == "doc"))
         compose(pid, fresh=p["step"] != "doc")
     return read(pid)
+
+
+class Chapter(BaseModel):
+    plot: str = Field(min_length=10, max_length=1500)
+
+
+def work_of(pid):
+    busy(pid)
+    p = load(pid)
+    if p["style"] != tacpham.STYLE:
+        raise HTTPException(422, "Chỉ video tóm tắt tác phẩm mới có dàn ý.")
+    return p
+
+
+@app.post("/api/projects/{pid}/outline")
+def new_outline(pid: str):
+    """AI lập lại dàn ý và nhân vật, khi lần trước bị hỏng hoặc người dùng muốn bản khác."""
+    with project_lock:
+        if work_of(pid)["scenes"]:
+            raise HTTPException(422, "Video đã có kịch bản. Hãy bấm Sửa dàn ý trước.")
+        change_project(pid, lambda now: now.update(step=tacpham.WAIT))
+        compose(pid)
+    return read(pid)
+
+
+@app.delete("/api/projects/{pid}/script")
+def open_outline(pid: str):
+    """Bỏ kịch bản để sửa dàn ý. Video đã làm vẫn giữ."""
+    with project_lock:
+        work_of(pid)
+        return view(change_project(pid, lambda now: now.update(tacpham.opened(now))))
+
+
+@app.post("/api/projects/{pid}/chapters/{n}")
+def rewrite_chapter(pid: str, n: int, body: Chapter):
+    """Viết lại lời và hình của một chương, các chương khác giữ nguyên từng chữ."""
+    with project_lock:
+        p = work_of(pid)
+        if not p["scenes"] or not 1 <= n <= len(p["book"]["chapters"]):
+            raise HTTPException(404, "Không có chương này.")
+        change_project(pid, lambda now: tacpham.again(now, n, body.plot))
+        compose(pid, chosen=True)
+    return read(pid)
+
+
+class Wish(BaseModel):
+    wish: str = Field("", max_length=300)
+
+
+@app.post("/api/projects/{pid}/scenes/{index}/shots/{n}")
+def another_shot(pid: str, index: int, n: int, body: Wish = Wish()):
+    """AI chọn hình khác cho một câu, trang tự điền vào cảnh rồi lưu."""
+    p = work_of(pid)
+    if not 0 <= index < len(p["scenes"]) or not 0 <= n < len(p["scenes"][index]["shots"]):
+        raise HTTPException(404, "Không có hình này.")
+    try:
+        return tacpham.another(p, index, n, body.wish, settings())
+    except writer.WriterError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.get("/api/tacpham")
+def work_words():
+    return tacpham.words()
+
+
+@app.delete("/api/projects/{pid}/redo")
+def drop_redo(pid: str):
+    """Thôi viết lại chương đang dở, dùng tiếp bản cũ."""
+    with project_lock:
+        work_of(pid)
+        return view(change_project(pid, lambda now: now["book"].update(redo=0, draft=[])))
 
 
 @app.post("/api/projects/{pid}/translate")
@@ -492,6 +623,8 @@ def translate(pid: str):
     old = load(pid)
     if not old["scenes"]:
         raise HTTPException(422, "Chưa có kịch bản để dịch.")
+    if old["style"] == tacpham.STYLE:
+        raise HTTPException(422, "Kiểu tóm tắt tác phẩm chỉ có lời kể tiếng Việt.")
     lang = "en" if old["lang"] == "vi" else "vi"
     y = youtube_file()
     plans = {c["id"]: y["plans"][c["id"]] for c in y["channels"] if y["plans"].get(c["id"], {}).get("topic")}
@@ -513,9 +646,22 @@ def make(pid: str, body: Build):
     if not p["scenes"] or not formats:
         raise HTTPException(422, "Chưa có kịch bản hoặc chưa chọn khổ video.")
 
+    long, more = p["style"] == tacpham.STYLE, {}
+    left = tacpham.Left(tacpham.length(p), len(formats), bool(p["book"]["making"])) if long else None
+
+    def step(job, x, m):
+        reading = x < render.VOICE
+        job.update(progress=round(x, 3), message=m, **({"left": left.tell(x / render.VOICE if reading else min((x - render.VOICE) / (render.DRAWN - render.VOICE), 1), reading)} if long else {}))
+
     def work(job):
-        seconds = render.build(p, path, formats, lambda x, m: job.update(progress=round(x, 3), message=m))
-        now = change_project(pid, lambda now: now["videos"].update({f: {"seconds": seconds, "made": time.time(), "digest": digest(p)} for f in formats}))
+        if long:  # tool bị tắt giữa chừng thì trang vẫn biết là đang làm dở
+            change_project(pid, lambda now: now["book"].update(making=formats))
+        seconds = render.build(p, path, formats, lambda x, m: step(job, x, m))
+        if long:
+            more["marks"] = tacpham.marks(p, shorts.cues((path / "phu-de.srt").read_text()))
+            change_project(pid, lambda now: now["book"].update(making=[]))
+            job.update(left=None)
+        now = change_project(pid, lambda now: now["videos"].update({f: {"seconds": seconds, "made": time.time(), "digest": digest(p), **more} for f in formats}))
         if now["platform"] == "youtube" and "ngang" in formats and not now["covers"]:
             job.update(message="Đang làm ảnh bìa")
             try:
@@ -533,6 +679,19 @@ def make(pid: str, body: Build):
             except youtube.YouTubeError as e:
                 raise youtube.YouTubeError(f"Video đã làm xong nhưng chưa đăng được. {e}")
     start(pid, "render", "Đang chờ tới lượt", work)
+    return read(pid)
+
+
+@app.post("/api/projects/{pid}/stop")
+def stop(pid: str):
+    """Dừng ở lần báo tiến độ kế tiếp. Chương đã viết và đoạn đã vẽ được dùng lại khi làm tiếp."""
+    folder(pid)
+    with project_lock:
+        job = jobs.get(pid)
+        if not job or job["state"] != "running" or job["kind"] not in ("outline", "write", "render") or "posting" in job:
+            raise HTTPException(409, "Không có việc nào đang dừng được.")
+        job.halt = True
+        job.update(message="Đang dừng")
     return read(pid)
 
 
@@ -663,7 +822,7 @@ def publish(pid, fmt, post, job):
     p, channel = load(pid), channel_of(post.channel)
     job.update(progress=0, message=f"Đang đăng lên {channel['title']}", posting=p["title"])
     at = due(post)
-    video = youtube.upload(youtube_file()["client"], channel, folder(pid) / f"{fmt}.mp4", youtube.details(p, "public" if post.at else post.privacy, post.kids, at), lambda x: job.update(progress=round(x, 3)))
+    video = youtube.upload(youtube_file()["client"], channel, folder(pid) / f"{fmt}.mp4", youtube.details({**p, "description": tacpham.about(p, fmt)} if p["style"] == tacpham.STYLE else p, "public" if post.at else post.privacy, post.kids, at), lambda x: job.update(progress=round(x, 3)))
     keep(video, lambda: change_project(pid, lambda now: now["posts"].append({"format": fmt, **posted(channel, post, at, video)})))
     tell_posted(f"{p['title']} (bản {'dọc' if fmt == 'doc' else 'ngang'})", channel, at, pid)
     try:
@@ -2286,7 +2445,7 @@ def remove_figure(fid: str):
 
 
 @app.post("/api/nguoi/anh")
-async def figure_from_photo(request: Request):
+async def figure_from_photo(request: Request, style: str = ""):
     """Ảnh chỉ nằm trong bộ nhớ của lượt gọi này, gửi AI một lần rồi bỏ."""
     too_big = HTTPException(413, f"Ảnh lớn hơn {anh.BIGGEST // 1024 // 1024} MB. Hãy chọn ảnh nhỏ hơn.")
     size = request.headers.get("content-length", "")
@@ -2300,7 +2459,8 @@ async def figure_from_photo(request: Request):
             data += block
             if len(data) > anh.BIGGEST:
                 raise too_big
-        return await run_in_threadpool(anh.look, bytes(data), settings())
+        got = await run_in_threadpool(anh.look, bytes(data), settings())
+        return [{**x, "parts": tacpham.from_photo(x["look"], x["figure"])} for x in got] if style == tacpham.STYLE else got
     except writer.WriterError as e:
         raise HTTPException(502, str(e))
     except ClientDisconnect:  # đóng trang khi đang tải lên

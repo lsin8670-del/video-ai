@@ -339,9 +339,12 @@ CONTENT = {"type": "object", "additionalProperties": False, "required": ["items"
     "properties": {"where": _pick(("canh", "tieu_de", "anh_bia")), "scene": {"type": "integer"}, "line": {"type": "integer"}, "topic": _pick(TOPICS), "level": {"type": "integer"}, "why": _text, "better": _text}}}}}
 
 
+KINDS = {"so_do": "sơ đồ động", "nguoi_que": "hoạt hình người que kể chuyện", "van_hoc": "hoạt hình tóm tắt tác phẩm văn học"}
+
+
 def check_content(p, cfg):
     """Chỗ YouTube có thể hạn chế hoặc tắt kiếm tiền. AI đếm cảnh, câu từ 1. line trả về là số thứ tự câu trong cả video, None là tiêu đề hoặc ảnh bìa."""
-    system = f"""Bạn soát kịch bản một video {"hoạt hình người que kể chuyện" if p["style"] == "nguoi_que" else "sơ đồ động"} trước khi đăng YouTube. Tìm chỗ có thể làm video bị gỡ, bị giới hạn độ tuổi, bị hạn chế hoặc tắt quảng cáo. Người đọc chỉ biết tiếng Việt và không rành luật YouTube.
+    system = f"""Bạn soát kịch bản một video {KINDS[p["style"]]} trước khi đăng YouTube. Tìm chỗ có thể làm video bị gỡ, bị giới hạn độ tuổi, bị hạn chế hoặc tắt quảng cáo. Người đọc chỉ biết tiếng Việt và không rành luật YouTube.
 
 Luật của YouTube:
 - bao_luc: cấm cảnh máu me nhằm gây sốc, ghê tởm. Bạo lực được dàn dựng, hư cấu, hoạt hình thì được phép và vẫn đủ quảng cáo. Hạn chế quảng cáo khi tả thương tích nặng gây sốc. Tắt quảng cáo khi bạo lực cực kỳ ghê rợn, máu me không có lý do trong truyện.
@@ -428,7 +431,7 @@ class Check:
         return out
 
     def go(self, halt, tell):
-        told, whole = self.p["style"] == "nguoi_que", len(self.parts) + len(self.made)
+        told, whole = self.p["style"] in render.STORIES, len(self.parts) + len(self.made)
         done = lambda: (len(self.heard) + len(self.films)) / whole
         for f, v in self.made.items():
             if f not in self.films:
