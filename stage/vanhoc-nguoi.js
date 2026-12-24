@@ -37,6 +37,7 @@
     const dx = x1 - x0, dy = y1 - y0, d = clamp(Math.hypot(dx, dy), Math.abs(a - b) + 1, a + b - 1), k = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(a * a - k * k, 0)), l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
     return [[x0 + ux * k - uy * h * bend, y0 + uy * k + ux * h * bend], [x0 + ux * d, y0 + uy * d]];
   }
+  V.joint = joint;
   const thin = (pts, w = 2.6, k = INK, a = .7) => { V.c.globalAlpha *= a; line(pts, w, k, .5); V.c.globalAlpha = Math.min(1, V.c.globalAlpha / a); };
 
   /* ---------- đầu ---------- */
@@ -122,7 +123,7 @@
     c.restore();
   }
   function arm(o, L, P, near) {
-    const F = L.F, reach = L.girl || L.kid ? 0 : 6, at = [near ? -36 - reach : 34 + reach, L.sh + 21], spec = near ? P.n : P.f, want = [at[0] + spec[0] * L.k, at[1] + spec[1] * L.k], [j, h] = joint(at, want, 98 * L.k, 94 * L.k, spec[2]);
+    const F = L.F, reach = L.girl || L.kid ? 0 : 6, at = [near ? -36 - reach : 34 + reach, L.sh + 21], spec = near ? P.n : P.f, goal = P.reach?.[near ? "n" : "f"], want = goal ? L.inner(goal) : [at[0] + spec[0] * L.k, at[1] + spec[1] * L.k], [j, h] = joint(at, want, 98 * L.k, 94 * L.k, spec[2]);
     const w = F.sleeve || 34, wide = ["ao_dai_the", "tu_than", "vay_dam", "tu_si", "ao_choang"].includes(o.outfit), up = [(j[0] + at[0]) / 2, (j[1] + at[1]) / 2], d = Math.hypot(h[0] - j[0], h[1] - j[1]) || 1, u = [(h[0] - j[0]) / d, (h[1] - j[1]) / d], cuff = F.tran ? null : F.torn ? [j[0] + u[0] * 34, j[1] + u[1] * 34] : [h[0] - u[0] * 8, h[1] - u[1] * 8];
     const shade = near ? 0 : .22, turn = Math.atan2(u[1], u[0]) - Math.PI / 2;
     const bare = (a, b, c0) => area(tube([a, b, c0], [F.tran ? 36 : 24, 26, 18], F.tran), L.skin, { tex: .4, line: 3.8, dark: [a[0], a[1], c0[0], c0[1], .1 + shade] });
@@ -130,7 +131,7 @@
     if (F.tran || F.torn) { bare(at, j, h); if (F.tran) blendIn(L.skin); }
     const kind = o.grip || P.grip && !near || P.fist && !near || P.bound ? "nam" : P.point && !near ? "chi" : "xoe"; hand(h[0], h[1], turn, o, L, kind);
     if (cuff) { area(tube([at, up, j, cuff], [w + 2, w + 3, w - 1, wide ? w + 13 : w - 6], 1), L.top, { tex: .9, turn: 60, line: 4, cut: [[tube([[at[0] - 14, at[1]], [j[0] - 14, j[1] + 4], [cuff[0] - 12, cuff[1] + 6]], [16, 18, 16]), .18 + shade]] }); blendIn(L.top); if (u[1] > -.5) thin([[j[0] - u[0] * 4 + 8, j[1] - 10], [j[0] - 4, j[1] + 2]], 2.6); if (["au_phuc", "ao_khoac", "duoi_tom", "vay_dam"].includes(o.outfit)) { const q = [cuff[0] + u[0] * 3, cuff[1] + u[1] * 3]; area(tube([[cuff[0] - u[0] * 4, cuff[1] - u[1] * 4], q], [w - 4, w - 6]), "#E9DFC8", { line: 3 }); } if (F.torn) for (const e of [-9, 2, 10]) thin([[cuff[0] + e, cuff[1] - 2], [cuff[0] + e + 2, cuff[1] + 12]], 3, L.top, 1); }
-    return { h, turn, u };
+    if (goal) V.hands[near ? "n" : "f"] = L.outer(h); return { h, turn, u };
   }
 
   /* ---------- chân ---------- */
@@ -140,8 +141,9 @@
       const near = i === 1; let x = (near ? -27 : 22) * (P.wide ? 1.9 : 1), y = 0, turn = 0, bend = -1;
       if (P.step !== undefined) { const p = ((P.step + (near ? 0 : .5)) % 1 + 1) % 1, on = p < .5, R = P.run ? 92 : 58; x = on ? mix(R, -R, p * 2) : mix(-R, R, (p - .5) * 2); y = on ? 0 : -Math.sin((p - .5) * TAU) * (P.run ? 56 : 26); turn = on ? 0 : .35 * Math.sin((p - .5) * TAU); }
       let a = [near ? -16 : 14, hip - 4], b = [x, y - 14];
+      if (P.sit === 4) { if (!near) return; b = [48, hip + 206]; turn = .2; } if (P.sit === 5) { b = [near ? 44 : 70, -14]; }
       if (P.sit === 1) { b = [near ? 92 : 112, -14]; } if (P.sit === 2) { b = [near ? 86 : 118, -14]; } if (P.sit === 3) { b = [near ? -96 : -70, -14]; bend = -1; }
-      let [j, e] = P.sit === 1 ? [[a[0] + 112 * kids, hip - 2], [b[0] + 4, -14]] : P.sit === 2 ? [[near ? 74 : 104, hip - 92], b] : P.sit === 3 ? [[near ? 28 : 52, -14], b] : joint(a, b, 146 * kids, 146 * kids, bend);
+      let [j, e] = P.sit === 1 ? [[a[0] + 112 * kids, hip - 2], [b[0] + 4, -14]] : P.sit === 2 ? [[near ? 74 : 104, hip - 92], b] : P.sit === 3 ? [[near ? 28 : 52, -14], b] : P.sit === 4 ? [[72, hip + 66], b] : P.sit === 5 ? [[near ? 92 : 112, hip - 58], b] : joint(a, b, 146 * kids, 146 * kids, bend);
       const wide = F.legs === "rong", W = wide ? [58, 54, 58] : [52, 42, 34], short = F.bare ? .72 : wide ? .95 : .98, end = [mix(j[0], e[0], short), mix(j[1], e[1], short)];
       if (F.bare) area(tube([[mix(j[0], e[0], .5), mix(j[1], e[1], .5)], e], [24, 17]), L.skin, { tex: .4, line: 3.6, dark: [0, e[1] - 60, 0, e[1], near ? .08 : .28] });
       foot(e[0], e[1] + 14, P.sit === 3 ? 1.2 : turn, near ? .1 : .3);
@@ -153,6 +155,10 @@
   }
   function skirt(o, L, P, hip) {
     const big = L.F.legs === "dam", col = big ? L.top : L.leg, w = big ? 146 : 62, sway = P.step === undefined ? 0 : s1(P.step) * 12, hem = big ? -8 : -44;
+    if (P.sit === 4) {                                                  // ngồi một bên trên lưng con vật
+      for (const x of [64, 84]) { area(tube([[x, hip + 130], [x + 2, hip + 196]], [22, 16]), L.skin, { line: 3.4, tex: .3 }); area([[x - 12, hip + 194], [x - 14, hip + 208], [x + 28, hip + 210], [x + 32, hip + 203], [x + 10, hip + 192]], L.F.bare ? L.skin : "#35302F", { line: 3.4 }); }
+      area([[-44, hip - 30, 1], [40, hip - 32, 1], [96, hip - 8], [118, hip + 50], [112, hip + 160, 1], [40, hip + 164, 1], [16, hip + 66], [-38, hip + 34], [-58, hip]], col, { turn: 84, line: 4.4, dark: [90, hip, 0, hip + 160, .3] }); for (const x of [30, 62]) thin([[x - 30, hip], [x + 10, hip + 40], [x + 14, hip + 150]], 3, INK, .5); return;
+    }
     if (!big || P.sit) { const c = V.c; for (const x of P.sit === 1 ? [96, 118] : P.sit ? [70, 100] : [-18, 20]) { if (!big) area(tube([[x, hem - 20], [x, -14]], [22, 16]), L.skin, { line: 3.4, tex: .3 }); area([[x - 12, -14], [x - 14, 0], [x + 30, 0], [x + 34, -6], [x + 10, -16]], L.F.bare ? L.skin : "#35302F", { line: 3.4 }); } }
     const s = P.sit, pts = s === 1 ? [[-44, hip - 30, 1], [40, hip - 32, 1], [128, hip - 16], [150, hip + 40], [146, hem, 1], [70, hem + 4, 1], [50, hip + 60], [-40, hip + 34], [-60, hip]] : s ? [[-46, hip - 30, 1], [40, hip - 30, 1], [116, hip - 40], [150, -30], [140, -4, 1], [-90, -4, 1], [-92, -40]] : [[-40, hip - 28, 1], [38, hip - 28, 1], [mix(40, w, .55), hip + 90], [w + sway, hem, 1], [w * .3 + sway, hem + 8], [-w * .4 + sway, hem + 7], [-w + sway * .5, hem, 1], [mix(-42, -w, .6), hip + 90]];
     area(pts, col, { turn: 84, line: 4.4, dark: [40, hip, -w, hem, .3] });
@@ -205,12 +211,13 @@
 
   /* o: sex, age, build, skin, hair, haircolor, beard, hat, outfit, main, sub, marks, pose, mood, p, blink, hold, number, id */
   V.person = o => {
-    const c = V.c, kid = o.age === "tre_em", teen = o.age === "thieu_nien", old = o.age === "gia", girl = o.sex === "nu", F = V.OUTFITS[o.outfit] || V.OUTFITS.ao_nau, P = (V.POSES[o.pose] || V.POSES.dung)(o.p || 0), k = kid ? .62 : teen ? .87 : girl ? .95 : 1, fat = o.build === "map", thinner = o.build === "gay" || (o.marks || []).includes("gay_go");
+    const c = V.c, kid = o.age === "tre_em", teen = o.age === "thieu_nien", old = o.age === "gia", girl = o.sex === "nu", F = V.OUTFITS[o.outfit] || V.OUTFITS.ao_nau, P = Object.assign((V.POSES[o.pose] || V.POSES.dung)(o.p || 0), o.act), k = kid ? .62 : teen ? .87 : girl ? .95 : 1, fat = o.build === "map", thinner = o.build === "gay" || (o.marks || []).includes("gay_go");
     V.seed(V.key(o.id ?? "x") + 3);
     const main = C[o.main] || C.nau, L = { F, girl, kid, old, fat, skin: o.skin === "au" ? SKIN.au : kid ? SKIN.tre : girl ? SKIN.nu : SKIN.nam, hair: old ? "#A8A196" : { den: "#2B2222", nau: "#5B3D2B", vang: "#B88E4E", hung: "#8E4B2C", bac: "#A8A196" }[o.haircolor] || "#2B2222", top: main, leg: ["dam"].includes(F.legs) ? main : C[F.leg] || dim(main, .1), sub: C[o.sub], hatc: C[o.hatc], k: 1 };
     if ((o.marks || []).includes("sam")) L.skin = blend(L.skin, "#6A4028", .5);
     c.save(); c.scale(k, k);
-    const hip = P.sit === 1 ? -150 : P.sit === 2 ? -44 : P.sit === 3 ? -118 : -302 + (P.run ? 12 : 0) - (P.step === undefined ? 0 : 5 * Math.abs(s1(P.step))), trunk = 196; L.sh = hip - trunk;
+    const hip = P.sit === 1 ? -150 : P.sit === 2 ? -44 : P.sit === 3 ? -118 : P.sit === 5 ? -104 : -302 + (P.run ? 12 : 0) - (P.step === undefined ? 0 : 5 * Math.abs(s1(P.step))), trunk = 196; L.sh = hip - trunk;
+    { const a = (P.lean || 0) + (old ? .05 : 0), C = Math.cos(a), Z = Math.sin(a), w = k * (thinner ? .93 : 1) * (fat ? 1.1 : 1); L.outer = ([x, y]) => [(x * C - (y - hip) * Z) * w, (x * Z + (y - hip) * C + hip) * k]; L.inner = ([x, y]) => { x /= w; y = y / k - hip; return [x * C + y * Z, y * C - x * Z + hip]; }; V.hands = {}; }
     if (P.lie) { c.translate(300, -46); c.rotate(-Math.PI / 2); }
     if (P.sit === 1) { for (const x of [-34, 34]) area([[x - 6, -104, 1], [x + 6, -104, 1], [x + 8, 0, 1], [x - 4, 0, 1]], "#6B4A33", { line: 3.4 }); area([[-52, -120, 1], [54, -120, 1], [54, -102, 1], [-52, -102, 1]], "#8A6242", { line: 3.8 }); }
     if (thinner) c.scale(.93, 1); if (fat) c.scale(1.1, 1);
@@ -224,6 +231,7 @@
       const z = kid ? 1.42 : teen ? 1.1 : 1.05; c.save(); c.translate(4 + (P.lean || 0) * 20 + (old ? 8 : 0), L.sh - 6); c.rotate(P.tilt || 0); c.scale(z / (thinner ? .97 : fat ? 1.03 : 1), z); c.translate(0, -56); head(o, L); c.restore();
       if (P.cross || P.over || big) { L.over = 1; far = arm(o, L, P, false); }
       if (held && V.hold && !P.bound) { c.save(); c.translate(far.h[0] + far.u[0] * 8, far.h[1] + far.u[1] * 8); if (P.tool) c.rotate(.5 - .5 * s1(o.p || 0)); else if (o.pose === "uong") c.rotate(-1.9); c.scale(1 / k * (kid ? .8 : 1), 1 / k * (kid ? .8 : 1)); V.hold(held); c.restore(); if (!big) hand(far.h[0], far.h[1], far.turn, o, L, "nam"); }
+      if (P.between) { c.save(); c.scale(1 / k, 1 / k); P.between(); c.restore(); hand(far.h[0], far.h[1], far.turn, o, L, "xoe"); }
       arm(o, L, P, true);
       if (P.bound) { const a = [-36 - 38, L.sh + 164]; for (const d of [0, 9]) line([[a[0] - 6, a[1] - 8 + d], [a[0] + 14, a[1] + d], [a[0] + 34, a[1] - 6 + d]], 6, "#B79A62"); }
     });

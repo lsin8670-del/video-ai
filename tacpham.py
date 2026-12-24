@@ -170,7 +170,8 @@ def words():
     short = lambda options: {k: v.split(",")[0][:1].upper() + v.split(",")[0][1:] for k, v in options.items()}
     return {"views": SAYS, "backs": short({**vanhoc.BACKS, "nen": "nền trơn"}), "outside": list(vanhoc.OUTSIDE), "inside": list(vanhoc.INSIDE), "lights": short(vanhoc.LIGHTS), "weathers": short(vanhoc.WEATHERS), "moves": short(vanhoc.MOVES),
             "items": short(vanhoc.ITEMS), "buildings": list(vanhoc.BUILDINGS), "room": list(vanhoc.ROOM), "objects": short(vanhoc.OBJECTS), "written": vanhoc.WRITTEN, "poses": short(vanhoc.POSES), "moods": short(vanhoc.MOODS), "crowds": short(vanhoc.CROWDS),
-            "look": [{"key": k, "name": name, "options": short(options)} for k, (name, options) in NAMES.items()], "marks": short(vanhoc.MARKS), "looks": 5, "people": 14, "chapters": MANY}
+            "look": [{"key": k, "name": name, "options": short(options)} for k, (name, options) in NAMES.items()], "marks": short(vanhoc.MARKS), "animals": short(vanhoc.ANIMALS), "coats": short(vanhoc.COATS), "furs": vanhoc.FURS, "grown": short(vanhoc.GROWN), "gaits": short(vanhoc.GAITS), "gaits_of": vanhoc.GAITS_OF, "tempers": short(vanhoc.TEMPERS),
+            "with": {"rieng": "Ở riêng", "canh": "Cạnh người", "chan": "Dưới chân", "vuot": "Được vuốt ve", "be": "Được bế", "cuoi": "Cho cưỡi", "dat": "Được dắt"}, "looks": 5, "people": 14, "chapters": MANY}
 
 
 # ---------- hình nhân vật từ ảnh ----------
@@ -262,7 +263,7 @@ VIỆC LẦN NÀY: thiết kế ảnh bìa YouTube cho phim, không chọn hình
 2. Hai người đối mặt, view hai_nguoi.
 3. Nơi chốn hoặc đồ vật tượng trưng nhất của truyện, view rong hoặc vat.
 - text: 2-{words} từ tiếng Việt có dấu, mỗi tiếng tính là một từ, gây tò mò, ba mẫu không dùng chung từ chính. Không chép tên phim, không dấu chấm, không emoji.
-- Chữ nằm bên trái ảnh nên người và vật chính đặt bên phải, x từ 60 tới 88.
+- Chữ nằm bên trái ảnh nên người và vật chính đặt bên phải, x từ 60 tới 88. Truyện xoay quanh một con vật thì một mẫu có nó.
 - Trung thực với truyện, không nói truyện kết thúc ra sao. line luôn là 1."""
     user = vanhoc.tag("tac_pham", f"{p['title']}\n{plan['work']}, {plan['author']['name']}\n{plan['question']}") + "\n" + vanhoc.tag("chuong", "\n".join(f"{c['name']}: {c['plot']}" for c in told))
     return vanhoc.dicts(writer.ask(system, user, cfg, COVERS).get("covers"))
@@ -273,4 +274,5 @@ def cover(shot, p):
     s = vanhoc.clean_shot(shot, p["cast"], 1, p["book"]["place"]) or vanhoc.clean_shot({}, p["cast"], 1, p["book"]["place"])
     spots = {1: [74], 2: [64, 88]}.get(len(s["people"]), [58, 74, 90])
     people = [{**q, "x": x} for q, x in zip(sorted(s["people"], key=lambda q: q["x"]), spots)]
-    return {**s, "line": 1, "move": "dung", "people": people}
+    pets = {"animals": [{**a, "x": x, "face": a["face"] if people else "trai"} for a, x in zip(s["animals"], [84, 62, 92, 56] if people else [74, 90, 60, 82])]} if s.get("animals") else {}
+    return {**s, "line": 1, "move": "dung", "people": people, **pets}

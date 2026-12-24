@@ -180,10 +180,10 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `book`: dàn ý, việc cần kiểm tra và phần đang viết hoặc đang làm dở, chỉ có khi tạo từ trang.
 
 - `check`: những điều AI không chắc, cần kiểm tra trước khi đăng. `rights`: tác phẩm có thể còn được bảo hộ hay không, tính theo năm mất của tác giả.
-- `cast[].looks`: các dáng của nhân vật, dáng sau chỉ ghi chỗ khác dáng liền trước.
-- `scenes[].shots`: hình bắt đầu ở câu `line`, gồm cỡ hình `view`, nơi chốn `back`, `light`, `weather`, `move`, đồ vật `items`, người `people` và đám đông `crowd`. Vị trí `x` từ 0 đến 100, độ sâu `z` là `xa`, `giua` hoặc `gan`.
+- `cast[].looks`: các dáng của nhân vật, dáng sau chỉ ghi chỗ khác dáng liền trước. Dáng có `beast` là con vật, chỉ gồm loài, màu lông `coat` và lớn hay non `grown`.
+- `scenes[].shots`: hình bắt đầu ở câu `line`, gồm cỡ hình `view`, nơi chốn `back`, `light`, `weather`, `move`, đồ vật `items`, người `people`, đám đông `crowd` và con vật `animals` (chỉ có khi hình có con vật). Vị trí `x` từ 0 đến 100, độ sâu `z` là `xa`, `giua` hoặc `gan`.
 
-Thêm một đồ vật, trang phục hay nơi chốn: vẽ trong `stage/vanhoc-vat.js`, `stage/vanhoc-nguoi.js` hoặc `stage/vanhoc.js`, rồi ghi tên và mô tả vào danh sách cùng loại trong `vanhoc.py` để AI biết, trang cho chọn theo đúng danh sách đó. Test báo khi hai bên lệch nhau.
+Thêm một đồ vật, trang phục, con vật hay nơi chốn: vẽ trong `stage/vanhoc-vat.js`, `stage/vanhoc-nguoi.js`, `stage/vanhoc-thu.js` hoặc `stage/vanhoc.js`, rồi ghi tên và mô tả vào danh sách cùng loại trong `vanhoc.py` để AI biết, trang cho chọn theo đúng danh sách đó. Test báo khi hai bên lệch nhau.
 
 Chạy test: cài Google Chrome, `uv pip install --python .venv/bin/python playwright`, rồi `.venv/bin/python -m unittest discover -s tests`
 

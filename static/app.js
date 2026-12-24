@@ -678,24 +678,33 @@ function outlineTab() {
 }
 
 /* Nhân vật: mỗi người có vài dáng theo thời gian, dáng sau chỉ ghi chỗ khác dáng trước. */
-const lookAt = (c, n) => Object.assign({}, ...c.looks.slice(0, n + 1)), worn = new Map();
-const facing = (c, n) => ({ style: "van_hoc", lang: "vi", host: "khong", theme: "vang", art: {}, cast: [c], scenes: [{ ...blank, shots: [{ line: 1, view: "hai_nguoi", back: "nen", light: "ngay", weather: "tanh", move: "dung", items: [], people: [{ who: c.name, look: n, x: 50, z: "giua", pose: "dung", mood: "thuong", face: "phai", hold: "khong" }], crowd: null }] }] });
-const wearing = look => el("div", { className: "figure painted" }, Stage.scene(facing({ name: "a", looks: [look] }, 0), 0, "doc").svg);
+const lookAt = (c, n) => Object.assign({}, ...c.looks.slice(0, n + 1)), worn = new Map(), isPet = c => "beast" in c.looks[0];
+const facing = (c, n) => ({ style: "van_hoc", lang: "vi", host: "khong", theme: "vang", art: {}, cast: [c], scenes: [{ ...blank, shots: [{ line: 1, view: "hai_nguoi", back: "nen", light: "ngay", weather: "tanh", move: "dung", items: [], crowd: null,
+  ...(isPet(c) ? { people: [], animals: [{ who: c.name, look: n, x: 50, z: "giua", pose: "dung", mood: "thuong", face: "phai", many: 1, with: "rieng", whom: "" }] } : { people: [{ who: c.name, look: n, x: 50, z: "giua", pose: "dung", mood: "thuong", face: "phai", hold: "khong" }] }) }] }] });
+const wearing = look => el("div", { className: "figure painted" + (look.beast ? " beast" : "") }, Stage.scene(facing({ name: "a", looks: [look] }, 0), 0, "doc").svg);
 const allPeople = act => { for (const s of project.scenes) for (const x of s.shots) act(x); };
+const alonePets = (x, name) => { for (const a of x.animals || []) if (a.whom === name) { a.with = "rieng"; a.whom = ""; } };
+function gone(x, name) {
+  x.people = x.people.filter(p => p.who !== name); alonePets(x, name);
+  if (x.animals) { x.animals = x.animals.filter(a => a.who !== name); if (!x.animals.length) delete x.animals; }
+}
 function rename(c, name) {
   const swap = t => t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${c.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"), () => name), b = project.book;
   if (!project.scenes.length) { for (const x of b.chapters) x.plot = swap(x.plot); b.question = swap(b.question); b.reflection = swap(b.reflection); }
-  allPeople(x => x.people.forEach(p => { if (p.who === c.name) p.who = name; })); worn.set(name, worn.get(c.name)); c.name = name; changed(true);
+  allPeople(x => [...x.people, ...x.animals || []].forEach(p => { if (p.who === c.name) p.who = name; if (p.whom === c.name) p.whom = name; })); worn.set(name, worn.get(c.name)); c.name = name; changed(true);
 }
+const coatsOf = kind => Object.fromEntries(terms.furs[kind].map(k => [k, terms.coats[k]]));
 function editLook(c, n, from = {}, photo) {
   const before = n ? lookAt(c, n - 1) : {}, now = { ...structuredClone(lookAt(c, n)), ...(c.looks[n] ? {} : { when: "" }), ...from }, view = el("div", { className: "preview" }), parts = el("div", { className: "parts" });
   const show = () => view.replaceChildren(wearing(now), ...(photo ? [el("img", { src: photo, alt: "Ảnh đã chọn" })] : []));
+  const petParts = () => [!n && field("Loài", select(terms.animals, now.beast, e => { now.beast = e.target.value; if (!terms.furs[now.beast].includes(now.coat)) now.coat = terms.furs[now.beast][0]; show(); list(); }, { name: "beast" })),
+    field("Màu lông", select(coatsOf(now.beast), now.coat, e => { now.coat = e.target.value; show(); }, { name: "coat" })), field("Lớn hay non", select(terms.grown, now.grown, e => { now.grown = e.target.value; show(); }, { name: "grown" }))];
   const needed = { hatc: () => now.hat !== "khong", beard: () => now.sex === "nam" };
   const list = () => {
     const at = document.activeElement?.name;
     parts.replaceChildren(...[n > 0 && field("Từ lúc nào", el("input", { value: now.when, maxLength: 120, placeholder: "sau khi ở tù về", oninput: e => now.when = e.target.value })),
-      ...terms.look.filter(x => !needed[x.key] || needed[x.key]()).map(x => field(x.name, select(x.options, now[x.key], e => { now[x.key] = e.target.value; show(); list(); }, { name: x.key }))), now.outfit === "tu_nhan" && field("Số áo tù", el("input", { value: now.number, maxLength: 5, oninput: e => { now.number = e.target.value; show(); } })),
-      el("div", { className: "checks" }, Object.entries(terms.marks).map(([k, v]) => el("label", { className: "check" }, el("input", { type: "checkbox", name: k, checked: now.marks.includes(k), onchange: e => { now.marks = Object.keys(terms.marks).filter(m => m === k ? e.target.checked : now.marks.includes(m)); show(); } }), v)))].filter(Boolean));
+      ...isPet(c) ? petParts() : [...terms.look.filter(x => !needed[x.key] || needed[x.key]()).map(x => field(x.name, select(x.options, now[x.key], e => { now[x.key] = e.target.value; show(); list(); }, { name: x.key }))), now.outfit === "tu_nhan" && field("Số áo tù", el("input", { value: now.number, maxLength: 5, oninput: e => { now.number = e.target.value; show(); } })),
+      el("div", { className: "checks" }, Object.entries(terms.marks).map(([k, v]) => el("label", { className: "check" }, el("input", { type: "checkbox", name: k, checked: now.marks.includes(k), onchange: e => { now.marks = Object.keys(terms.marks).filter(m => m === k ? e.target.checked : now.marks.includes(m)); show(); } }), v)))]].filter(Boolean));
     if (at) parts.querySelector(`[name="${at}"]`)?.focus();
   };
   show(); list();
@@ -705,23 +714,22 @@ function editLook(c, n, from = {}, photo) {
 }
 function peopleTab() {
   const list = project.cast, made = project.scenes.length > 0, reader = titled("Giọng người kể", voicePick(project.lang, project.voice, v => { project.voice = v; changed(); }, "Giọng người kể"));
+  const unused = word => { let n = list.length + 1; while (list.some(x => x.name === `${word} ${n}`)) n++; return `${word} ${n}`; }, naming = () => { const name = [...document.querySelectorAll(".person")].at(-1)?.querySelector("input"); name?.focus(); name?.select(); };
   const person = (c, i) => {
     const n = Math.min(worn.get(c.name) || 0, c.looks.length - 1), called = k => c.looks[k].when || (k ? `Dáng ${k + 1}` : "Lúc đầu");
-    return el("div", { className: "person painted" }, shot(facing(c, n), 0, "doc"), el("div", { className: "stack" },
+    return el("div", { className: "person painted" + (isPet(c) ? " beast" : "") }, shot(facing(c, n), 0, "doc"), el("div", { className: "stack" },
       el("div", { className: "row", style: "flex-wrap:nowrap" }, el("input", { value: c.name, "aria-label": "Tên nhân vật", maxLength: 40, onchange: e => { const name = e.target.value.trim(); if (!name || list.some(x => x !== c && x.name === name)) { e.target.value = c.name; toast("Tên nhân vật không được trống hoặc trùng nhau."); return; } if (name !== c.name) rename(c, name); } }),
-        button("trash", "quiet", async () => { if (await confirmed(`Bỏ ${c.name}?`, made ? "Người này sẽ mất khỏi mọi hình trong kịch bản." : "Kịch bản sẽ không có nhân vật này.", "Bỏ nhân vật")) { allPeople(x => x.people = x.people.filter(p => p.who !== c.name)); list.splice(i, 1); changed(true); } }, "", { title: "Bỏ nhân vật", "aria-label": "Bỏ " + c.name })),
-      el("textarea", { className: "role", value: c.role || "", rows: 2, maxLength: 120, placeholder: "Là ai trong truyện", "aria-label": `${c.name} là ai trong truyện`, oninput: e => { c.role = e.target.value; changed(); } }),
+        button("trash", "quiet", async () => { if (await confirmed(`Bỏ ${c.name}?`, made ? `${isPet(c) ? "Con vật" : "Người"} này sẽ mất khỏi mọi hình trong kịch bản.` : "Kịch bản sẽ không có nhân vật này.", "Bỏ nhân vật")) { allPeople(x => gone(x, c.name)); list.splice(i, 1); changed(true); } }, "", { title: "Bỏ nhân vật", "aria-label": "Bỏ " + c.name })),
+      el("textarea", { className: "role", value: c.role || "", rows: 2, maxLength: 120, placeholder: isPet(c) ? "Là con vật nào trong truyện" : "Là ai trong truyện", "aria-label": `${c.name} là ai trong truyện`, oninput: e => { c.role = e.target.value; changed(); } }),
       el("div", { className: "acts" }, c.looks.map((_, k) => el("button", { type: "button", className: "act", "aria-expanded": k === n, title: called(k), onclick: () => { worn.set(c.name, k); draw(); } }, el("span", {}, called(k)))),
         c.looks.length < terms.looks && button("plus", "act add", () => editLook(c, c.looks.length), "Dáng khác")),
-      el("div", { className: "row" }, button("image", "photo", () => photoSheet(c, (one, mine) => editLook(c, n, one.parts, mine), p => wearing({ ...lookAt(c, n), ...p.parts })), "Tạo từ ảnh"), button(null, "act", () => editLook(c, n), "Tự chọn hình"),
-        n > 0 && button(null, "act", async () => { if (await confirmed("Bỏ dáng này?", called(n), "Bỏ dáng")) { c.looks.splice(n, 1); allPeople(x => x.people.forEach(p => { if (p.who === c.name && p.look >= n) p.look--; })); worn.set(c.name, n - 1); changed(true); } }, "Bỏ dáng này"))));
+      el("div", { className: "row" }, !isPet(c) && button("image", "photo", () => photoSheet(c, (one, mine) => editLook(c, n, one.parts, mine), p => wearing({ ...lookAt(c, n), ...p.parts })), "Tạo từ ảnh"), button(null, "act", () => editLook(c, n), "Tự chọn hình"),
+        n > 0 && button(null, "act", async () => { if (await confirmed("Bỏ dáng này?", called(n), "Bỏ dáng")) { c.looks.splice(n, 1); allPeople(x => [...x.people, ...x.animals || []].forEach(p => { if (p.who === c.name && p.look >= n) p.look--; })); worn.set(c.name, n - 1); changed(true); } }, "Bỏ dáng này"))));
   };
   return el("div", {}, unfinished(), el("section", { className: "stack" }, el("h2", {}, "Nhân vật"), !list.length && el("p", { className: "hint" }, "Chưa có nhân vật nào."), el("div", { className: "people" }, list.map(person),
     list.length < terms.people && button("plus", "", () => {
-      let n = list.length + 1; while (list.some(x => x.name === "Nhân vật " + n)) n++;
-      const like = list[0] ? lookAt(list[0], 0) : {}; list.push({ name: "Nhân vật " + n, role: "", looks: [{ ...DEMO.van_hoc.cast[0].looks[0], age: "lon", build: "vua", hair: "ngan", haircolor: like.haircolor || "den", beard: "khong", skin: like.skin || "a", outfit: like.outfit || "ao_nau" }] }); changed(true);
-      const name = [...document.querySelectorAll(".person")].at(-1)?.querySelector("input"); name?.focus(); name?.select();
-    }, "Thêm nhân vật", { style: "min-height:120px" }))), el("section", { style: "max-width:520px" }, reader));
+      const first = list.find(x => !isPet(x)), like = first ? lookAt(first, 0) : {}; list.push({ name: unused("Nhân vật"), role: "", looks: [{ ...DEMO.van_hoc.cast[0].looks[0], age: "lon", build: "vua", hair: "ngan", haircolor: like.haircolor || "den", beard: "khong", skin: like.skin || "a", outfit: like.outfit || "ao_nau" }] }); changed(true); naming();
+    }, "Thêm nhân vật", { style: "min-height:120px" }), list.length < terms.people && button("plus", "", () => { list.push({ name: unused("Con vật"), role: "", looks: [{ when: "", beast: "cho", coat: "vang", grown: "lon" }] }); changed(true); naming(); }, "Thêm con vật", { style: "min-height:120px" }))), el("section", { style: "max-width:520px" }, reader));
 }
 
 const alone = s => ({ ...project, scenes: [{ ...blank, shots: [{ ...s, line: 1 }] }] });
@@ -741,24 +749,40 @@ function editShot(scene, s, insert) {
   let now = structuredClone(s); const id = project.id, index = project.scenes.indexOf(scene), place = scene.shots.indexOf(s), screen = el("div", { className: "preview shot-of" + (view === "doc" ? " doc" : "") }), parts = el("div", { className: "stack" }), state = el("p", { className: "hint", role: "status", hidden: true }, "AI đang chọn hình, thường dưới một phút."), problem = el("p", { className: "error", role: "alert", hidden: true });
   const show = () => screen.replaceChildren(Stage.scene(alone(now), 0, view).svg), redo = () => { show(); list(); };
   const pick = (label, options, box, k, more) => field(label, select(options, box[k], e => { box[k] = e.target.value; more?.(); redo(); }));
-  const fits = () => { const inside = terms.inside.includes(now.back), open = terms.outside.includes(now.back); return now.view === "vat" ? terms.objects : Object.fromEntries(Object.entries(terms.items).filter(([k]) => (open || !terms.buildings.includes(k)) && (inside || !terms.room.includes(k)))); };
+  const fits = () => { const inside = terms.inside.includes(now.back), open = terms.outside.includes(now.back); return now.view === "vat" ? terms.objects : Object.fromEntries(Object.entries(terms.items).filter(([k]) => (k !== "trau" || now.items.some(x => x.what === k)) && (open || !terms.buildings.includes(k)) && (inside || !terms.room.includes(k)))); };
   const dropUnfit = () => {
     const ok = fits(); now.items = now.items.filter(x => x.what in ok);
-    if (now.view === "vat") { now.people = []; now.crowd = null; if (!now.items.length) now.items = [{ what: Object.keys(ok)[0], x: 50, z: "giua", size: "vua", text: "" }]; }
+    if (now.view === "vat") { now.people = []; now.animals = []; now.crowd = null; if (!now.items.length) now.items = [{ what: Object.keys(ok)[0], x: 50, z: "giua", size: "vua", text: "" }]; }
     if (now.view === "dam_dong") now.crowd ||= { kind: "viet", many: 8, mood: "thuong" }; else if (now.view !== "rong") now.crowd = null;
-    now.people = now.people.slice(0, room()); if (["can", "hai_nguoi"].includes(now.view) && !now.people.length && project.cast.length) now.people = [body(project.cast[0].name)];
+    if (now.view === "can" && now.people.length && now.animals?.length) now.view = "hai_nguoi";
+    now.people = now.people.slice(0, room()); for (const a of now.animals || []) if (a.whom && !now.people.some(p => p.who === a.whom)) { a.with = "rieng"; a.whom = ""; }
+    if (!now.animals?.length) { delete now.animals; if (["can", "hai_nguoi"].includes(now.view) && !now.people.length && humans.length) now.people = [body(humans[0].name)]; }
     if (!terms.outside.includes(now.back)) now.weather = "tanh";
+  };
+  const humans = project.cast.filter(c => !isPet(c)), named = project.cast.filter(isPet), beast = name => ({ ...(name ? { who: name, look: 0 } : { kind: "cho", coat: "vang", grown: "lon" }), x: now.people.length ? 70 : 50, z: "giua", pose: "dung", mood: "thuong", face: "phai", many: 1, with: "rieng", whom: "" });
+  const looksOf = c => Object.fromEntries((c?.looks || []).map((x, k) => [k, x.when || (k ? `Dáng ${k + 1}` : "Lúc đầu")]));
+  const petLine = a => {
+    const c = a.who && project.cast.find(x => x.name === a.who), b = c ? lookAt(c, a.look) : { ...a, beast: a.kind }, title = a.who || terms.animals[a.kind], id = a.who ? "@" + a.who : a.kind;
+    const which = { ...Object.fromEntries(named.filter(x => x.name === a.who || !now.animals.some(y => y.who === x.name)).map(x => ["@" + x.name, x.name])), ...terms.animals };
+    const near = Object.fromEntries(Object.entries(terms.with).filter(([k]) => VH.canDo({ kind: b.beast, grown: b.grown }, k)));
+    return el("div", { className: "line" }, el("div", { className: "who" }, el("b", { className: "grow" }, title), drop(now.animals, a, "Bỏ " + title)), el("div", { className: "three" },
+      field("Con vật", select(which, id, e => { const v = e.target.value, kind = v[0] === "@" ? lookAt(named.find(x => x.name === v.slice(1)), 0).beast : v; for (const k of ["who", "look", "kind", "coat", "grown"]) delete a[k]; Object.assign(a, v[0] === "@" ? { who: v.slice(1), look: 0, many: 1 } : { kind, coat: terms.furs[kind][0], grown: "lon" }); if (!terms.gaits_of[kind].includes(a.pose)) a.pose = terms.gaits_of[kind][0]; a.with = "rieng"; a.whom = ""; redo(); })),
+      c?.looks.length > 1 && field("Dáng", select(looksOf(c), a.look, e => { a.look = +e.target.value; redo(); })), !a.who && pick("Màu lông", coatsOf(a.kind), a, "coat"), !a.who && pick("Lớn hay non", terms.grown, a, "grown"),
+      pick("Làm gì", Object.fromEntries(terms.gaits_of[b.beast].map(k => [k, terms.gaits[k]])), a, "pose"), pick("Vẻ", terms.tempers, a, "mood"), now.people.length > 0 && a.many === 1 && field("Với người", select(near, a.with, e => { a.with = e.target.value; a.whom = a.with === "rieng" ? "" : a.whom || now.people[0].who; redo(); })),
+      a.whom && now.people.length > 1 && pick("Người nào", Object.fromEntries(now.people.map(p => [p.who, p.who])), a, "whom"), !a.whom && pick("Quay mặt", { trai: "Sang trái", phai: "Sang phải" }, a, "face"), !a.whom && spot(a),
+      !a.who && !a.whom && field("Số con", el("input", { type: "number", min: 1, max: 9, value: a.many, onchange: e => { a.many = Math.min(9, Math.max(1, Math.round(+e.target.value) || 1)); redo(); } }))));
   };
   const room = () => ({ vat: 0, can: 1, hai_nguoi: 2 }[now.view] ?? 3), body = who => ({ who, look: 0, x: now.people.length ? 70 : 40, z: "giua", pose: "dung", mood: "thuong", face: now.people.length ? "trai" : "phai", hold: "khong" });
   const spot = box => field("Chỗ", select(PLACED, nearSpot(box.x), e => { box.x = +e.target.value; redo(); })), drop = (all, x, label) => button("trash", "quiet", () => { all.splice(all.indexOf(x), 1); dropUnfit(); redo(); }, "", { title: label, "aria-label": label });
   const list = () => {
-    const ok = fits(), free = project.cast.filter(c => !now.people.some(p => p.who === c.name));
+    const ok = fits(), free = humans.filter(c => !now.people.some(p => p.who === c.name));
     parts.replaceChildren(...[el("div", { className: "three" }, pick("Cỡ hình", terms.views, now, "view", dropUnfit), pick("Nơi chốn", terms.backs, now, "back", dropUnfit), pick("Lúc", terms.lights, now, "light"), terms.outside.includes(now.back) && pick("Thời tiết", terms.weathers, now, "weather"), pick("Máy quay", terms.moves, now, "move")),
-      now.people.map(p => { const c = project.cast.find(x => x.name === p.who), looks = Object.fromEntries((c?.looks || []).map((x, k) => [k, x.when || (k ? `Dáng ${k + 1}` : "Lúc đầu")])); return el("div", { className: "line" }, el("div", { className: "who" }, el("b", { className: "grow" }, p.who), drop(now.people, p, "Bỏ " + p.who)), el("div", { className: "three" }, field("Ai", select(Object.fromEntries([p.who, ...free.map(x => x.name)].map(x => [x, x])), p.who, e => { p.who = e.target.value; p.look = 0; redo(); })), c?.looks.length > 1 && field("Dáng", select(looks, p.look, e => { p.look = +e.target.value; redo(); })),
+      now.people.map(p => { const c = project.cast.find(x => x.name === p.who); return el("div", { className: "line" }, el("div", { className: "who" }, el("b", { className: "grow" }, p.who), drop(now.people, p, "Bỏ " + p.who)), el("div", { className: "three" }, field("Ai", select(Object.fromEntries([p.who, ...free.map(x => x.name)].map(x => [x, x])), p.who, e => { alonePets(now, p.who); p.who = e.target.value; p.look = 0; redo(); })), c?.looks.length > 1 && field("Dáng", select(looksOf(c), p.look, e => { p.look = +e.target.value; redo(); })),
         pick("Làm gì", terms.poses, p, "pose"), pick("Nét mặt", terms.moods, p, "mood"), pick("Cầm", { khong: "Không", ...terms.objects }, p, "hold"), pick("Quay mặt", { trai: "Sang trái", phai: "Sang phải" }, p, "face"), spot(p))); }),
+      (now.animals || []).map(petLine),
       now.crowd && el("div", { className: "line" }, el("div", { className: "who" }, el("b", { className: "grow" }, "Đám đông"), now.view === "rong" && button("trash", "quiet", () => { now.crowd = null; redo(); }, "", { title: "Bỏ đám đông", "aria-label": "Bỏ đám đông" })), el("div", { className: "three" }, pick("Gồm", terms.crowds, now.crowd, "kind"), pick("Nét mặt", terms.moods, now.crowd, "mood"), field("Số người", el("input", { type: "number", min: 3, max: 14, value: now.crowd.many, onchange: e => { now.crowd.many = Math.min(14, Math.max(3, Math.round(+e.target.value) || 8)); redo(); } })))),
       now.items.map(x => el("div", { className: "line" }, el("div", { className: "who" }, el("b", { className: "grow" }, ok[x.what]), drop(now.items, x, "Bỏ " + ok[x.what])), el("div", { className: "three" }, pick("Đồ vật", ok, x, "what"), now.view !== "vat" && spot(x), now.view !== "vat" && pick("Xa gần", { xa: "Xa", giua: "Giữa", gan: "Gần" }, x, "z"), pick("Cỡ", { nho: "Nhỏ", vua: "Vừa", lon: "Lớn" }, x, "size"), terms.written.includes(x.what) && field("Chữ", el("input", { value: x.text, maxLength: 14, oninput: e => { x.text = e.target.value; show(); } }))))),
-      el("div", { className: "acts" }, now.people.length < room() && free.length > 0 && button("plus", "act add", () => { now.people.push(body(free[0].name)); redo(); }, "Thêm người"), now.items.length < (now.view === "vat" ? 3 : 7) && button("plus", "act add", () => { now.items.push({ what: Object.keys(ok).find(k => !now.items.some(x => x.what === k)), x: 70, z: "giua", size: "vua", text: "" }); redo(); }, "Thêm đồ vật"), now.view === "rong" && !now.crowd && button("plus", "act add", () => { now.crowd = { kind: "viet", many: 6, mood: "thuong" }; redo(); }, "Thêm đám đông"))].flat().filter(Boolean));
+      el("div", { className: "acts" }, now.people.length < room() && free.length > 0 && button("plus", "act add", () => { now.people.push(body(free[0].name)); redo(); }, "Thêm người"), now.view !== "vat" && (now.animals || []).length < 4 && button("plus", "act add", () => { (now.animals ||= []).push(beast(named.find(c => !now.animals.some(a => a.who === c.name))?.name)); dropUnfit(); redo(); }, "Thêm con vật"), now.items.length < (now.view === "vat" ? 3 : 7) && button("plus", "act add", () => { now.items.push({ what: Object.keys(ok).find(k => !now.items.some(x => x.what === k)), x: 70, z: "giua", size: "vua", text: "" }); redo(); }, "Thêm đồ vật"), now.view === "rong" && !now.crowd && button("plus", "act add", () => { now.crowd = { kind: "viet", many: 6, mood: "thuong" }; redo(); }, "Thêm đám đông"))].flat().filter(Boolean));
   };
   const wish = el("input", { maxLength: 300, placeholder: "Muốn thấy gì, không bắt buộc", "aria-label": "Muốn thấy gì trong hình" });
   const ask = calm(working("again", "AI chọn hình khác", async () => {

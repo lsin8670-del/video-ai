@@ -19,6 +19,7 @@ canvas, svg { display: block; }
 <script src="vanhoc-but.js"></script>
 <script src="vanhoc-nguoi.js"></script>
 <script src="vanhoc-vat.js"></script>
+<script src="vanhoc-thu.js"></script>
 <script src="vanhoc.js"></script>
 <script src="data.js"></script>
 </head>
@@ -29,8 +30,8 @@ window.__timelines = {}; window.__hfTimelinesBuilding = true;
 // Khớp với story.js: cỡ người trong LOOKS, chỗ đứng trong SLOTS, tầm đầu so với chân trong person.
 const W = 1920, H = 1080, NOW = 100.6, SIZES = { nu: .96, be_trai: .72, be_gai: .7, ong: .96, ba: .9 }, SLOTS = [.13, .31, .5, .69, .87];
 /* Chữ to nhất vừa khung bên trái. Đo nét mực thật từng dòng nên dấu chồng như Ế, Ộ không đè dòng trên. */
-function put(pen, text, width, last = "#FFD02E") {
-  const words = text.toLocaleUpperCase("vi").split(" "), left = 76, room = 930; let size = 330, rows, tall;
+function put(pen, text, width, last = "#FFD02E", left = 76, top = 75, room = 930) {
+  const words = text.toLocaleUpperCase("vi").split(" "); let size = 330, rows, tall;
   for (; ; size -= 4) {
     pen.font = `800 ${size}px BVP`; const wide = s => pen.measureText(s).width + size * .12, lines = [];
     for (const w of words) { const next = lines.length ? lines.at(-1) + " " + w : w; if (lines.length && wide(next) <= width) lines[lines.length - 1] = next; else lines.push(w); }
@@ -38,7 +39,7 @@ function put(pen, text, width, last = "#FFD02E") {
     tall = rows.reduce((sum, r) => sum + r.h + size * .2, -size * .2);
     if (size <= 40 || tall <= room && lines.every(l => wide(l) <= width)) break;
   }
-  pen.lineJoin = "round"; pen.textAlign = "left"; pen.strokeStyle = "#000"; pen.lineWidth = size * .12; let y = (H - tall) / 2;
+  pen.lineJoin = "round"; pen.textAlign = "left"; pen.strokeStyle = "#000"; pen.lineWidth = size * .12; let y = top + (room - tall) / 2;
   rows.forEach((r, i) => { pen.fillStyle = i === rows.length - 1 ? last : "#FFF"; pen.strokeText(r.s, left, y + r.up); pen.fillText(r.s, left, y + r.up); y += r.h + size * .2; });
 }
 /* Quay cận mặt: cho story.js vẽ thẳng vào canvas đã phóng to nên nét vẫn sắc. */
@@ -66,16 +67,17 @@ function chart(project, { text, scene }) {
   put(words.getContext("2d"), text, project.host === "khong" && !scene.icon ? 1700 : 1060, project.theme === "vang" ? "#FF7A66" : undefined);
   return [film.svg, words];
 }
-/* Kiểu tóm tắt tác phẩm: hình của phim, tối dần về bên trái cho dễ đọc chữ. */
-function painted(project, { text, scene }) {
-  const film = Stage.film({ ...project, scenes: [scene] }, [{ starts: [0], ends: [0], frames: 300, still: true }], "ngang"), pen = film.svg.getContext("2d"); film.draw(1);
-  const shade = pen.createLinearGradient(0, 0, W * .6, 0); shade.addColorStop(0, "rgba(0,0,0,.72)"); shade.addColorStop(.6, "rgba(0,0,0,.45)"); shade.addColorStop(1, "rgba(0,0,0,0)"); pen.fillStyle = shade; pen.fillRect(0, 0, W, H);
-  put(pen, text, 870); return film.svg;
+/* Kiểu tóm tắt tác phẩm: hình của phim, tối dần về phía chữ. Chữ chỉ nằm ở chỗ không có khuôn mặt nào: ảnh ngang thì bên trái mọi mặt, ảnh dọc thì trên hoặc dưới. */
+function painted(project, { text, scene }, fmt = "ngang") {
+  const film = Stage.film({ ...project, scenes: [{ ...scene, shots: scene.shots.map(s => ({ ...s, clear: fmt === "ngang" ? .5 : .01 })) }] }, [{ starts: [0], ends: [0], frames: 300, still: true }], fmt), pen = film.svg.getContext("2d"), { width: W, height: H } = film.svg, faces = film.faces(), gap = 60; film.draw(1);
+  const up = Math.min(H, ...faces.map(f => f[1])) - gap - 110, low = Math.max(0, ...faces.map(f => f[3])) + gap, below = faces.length > 0 && H - 110 - low > up, [left, top, width, room] = fmt === "ngang" ? [76, 75, Math.min(870, ...faces.map(f => f[0] - gap - 76)), 930] : [64, below ? low : 110, W - 128, Math.min(below ? H - 110 - low : up, 700)];
+  const shade = fmt === "ngang" ? pen.createLinearGradient(0, 0, W * .6, 0) : pen.createLinearGradient(0, below ? H : 0, 0, below ? low - 200 : top + room + 200); shade.addColorStop(0, "rgba(0,0,0,.72)"); shade.addColorStop(.6, "rgba(0,0,0,.45)"); shade.addColorStop(1, "rgba(0,0,0,0)"); pen.fillStyle = shade; pen.fillRect(0, 0, W, H);
+  put(pen, text, width, undefined, left, top, room); film.svg.dataset.chu = [left, top, left + width, top + room]; film.svg.dataset.mat = JSON.stringify(faces); return film.svg;
 }
 Stage.ready(VIDEO.project.art).then(() => {
   const covers = VIDEO.covers.map(cover => {
     const box = document.createElement("div"); box.className = "cover";
-    box.append(...cover.scene.shots ? [painted(VIDEO.project, cover)] : cover.scene.beats ? [shoot(VIDEO.project, cover)] : chart(VIDEO.project, cover));
+    box.append(...cover.scene.shots ? [painted(VIDEO.project, cover, VIDEO.fmt)] : cover.scene.beats ? [shoot(VIDEO.project, cover)] : chart(VIDEO.project, cover));
     return box;
   });
   const clock = { t: 0 }, root = document.getElementById("root");
