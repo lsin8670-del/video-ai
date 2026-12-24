@@ -6,7 +6,7 @@ from unittest.mock import patch
 os.environ.setdefault("VIDEO_TOOL_DATA", tempfile.mkdtemp())
 sys.path[:0] = [str(Path(__file__).parent.parent), str(Path(__file__).parent)]
 from fastapi.testclient import TestClient
-import app, bia, nguoi, render, soat, tacpham, vanhoc, writer, youtube
+import app, bia, nguoi, render, soat, tacpham, thoai, vanhoc, writer, youtube
 from test_lich import Queue
 from test_vanhoc import CAST, PLAN, SHOTS, TOLD, shot
 
@@ -18,12 +18,12 @@ class Ai:
     def __init__(self): self.plan, self.asked, self.fail = deepcopy(PLAN), [], None
 
     def __call__(self, system, user, cfg, schema):
-        kind = {id(vanhoc.OUTLINE): "dan_y", id(vanhoc.TOLD): "loi", id(vanhoc.SHOTS): "hinh", id(vanhoc.WRONG): "soat", id(tacpham.ONE): "mot_hinh", id(tacpham.COVERS): "bia"}.get(id(schema), "khac")
+        kind = {id(vanhoc.OUTLINE): "dan_y", id(vanhoc.TOLD): "loi", id(thoai.TOLD): "thoai", id(vanhoc.SHOTS): "hinh", id(vanhoc.WRONG): "soat", id(tacpham.ONE): "mot_hinh", id(tacpham.COVERS): "bia"}.get(id(schema), "khac")
         if self.fail is not None:
             if not self.fail: raise writer.WriterError(QUOTA)
             self.fail -= 1
         self.asked.append((kind, system, user))
-        return deepcopy({"dan_y": self.plan, "loi": TOLD, "hinh": SHOTS, "soat": {"wrong": []}, "mot_hinh": {"shot": shot(9, "vat", "nen", (), ("bat_chao",))},
+        return deepcopy({"dan_y": self.plan, "loi": TOLD, "thoai": {**TOLD, "lines": [{"who": "Bá Kiến" if n == 1 else "", "text": x, "quote": False} for n, x in enumerate(TOLD["lines"])]}, "hinh": SHOTS, "soat": {"wrong": []}, "mot_hinh": {"shot": shot(9, "vat", "nen", (), ("bat_chao",))},
                          "bia": {"covers": [{"text": f"Vì sao {n}", "shot": shot(1, "can", "lang")} for n in "ABC"]}}[kind])
 
     def count(self, kind): return sum(k == kind for k, *_ in self.asked)
@@ -41,7 +41,7 @@ class Base(unittest.TestCase):
         r = self.web.request(method, "/api/projects" + path, **({"json": body} if body or method == "PUT" else {})); self.assertEqual(r.status_code, want, r.text); return r.json()
 
     def new(self, **more):
-        self.pid = self.call("POST", "", **{"style": "van_hoc", "work": "Chí Phèo", "minutes": 5, "voice": "Thiện Minh", **more})["id"]; self.queue.run(); return self.see()
+        self.pid = self.call("POST", "", **{"style": "van_hoc", "work": "Chí Phèo", "minutes": 5, "voice": "Thiện Minh", "talk": False, **more})["id"]; self.queue.run(); return self.see()
 
     def see(self): return self.call("GET", "/" + self.pid)
     def put(self, want=200, **body): return self.call("PUT", "/" + self.pid, want, **body)

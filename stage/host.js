@@ -73,7 +73,7 @@
     const brows = [-38, 38].map(() => el("path", { stroke: HAIR, "stroke-width": girl ? 7 : 9, "stroke-linecap": "round", fill: "none" }, head));
     el("path", { d: "M-7 -304Q0 -297 7 -304", stroke: SHADE, "stroke-width": 5.5, "stroke-linecap": "round", fill: "none" }, head);
     const smile = el("path", { stroke: "#8C2F2A", "stroke-width": 6.5, "stroke-linecap": "round", fill: "none" }, head);
-    const open = el("g", {}, head), lips = el("path", { fill: "#7C2327" }, open), tongue = el("ellipse", { cx: 0, fill: "#EF6B6B" }, open);
+    const open = el("g", {}, head), lips = el("path", { fill: "#7C2327" }, open), tongue = el("ellipse", { cx: 0, fill: "#EF6B6B" }, open); let teeth;
     const sweat = el("path", { d: "M76 -424C88 -406 90 -398 86 -391C81 -383 69 -384 66 -392C64 -400 70 -410 76 -424Z", fill: "#5CC4F2", stroke: "#fff", "stroke-width": 3 }, head);
 
     const arms = [0, 1].map(() => {
@@ -90,8 +90,8 @@
       return { edge, sleeve, cuff, hand, forms };
     });
 
-    /* t: giây trong cảnh, T: giây trong cả video, was: nét mặt của cảnh trước, talk: độ mở miệng 0-1 */
-    return function (t, T, mood, was, talk) {
+    /* t: giây trong cảnh, T: giây trong cả video, was: nét mặt của cảnh trước, talk: độ mở miệng 0-1, lip: khẩu hình theo lời, không có thì miệng chỉ mở theo độ to */
+    return function (t, T, mood, was, talk, lip) {
       const x = Math.min(Math.max((t - .25) / .6, 0), 1), soft = Math.min(x * 1.4, 1), f = {}, old = was || "dau";
       const k = x === 0 ? 0 : 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2);
       for (const n in FACES[mood]) f[n] = blend(FACES[old][n], FACES[mood][n], soft);
@@ -121,6 +121,15 @@
       const w = gasp ? 15 : 23 - 5 * talk, drop = Math.max(8 + 24 * talk, gasp ? 24 : 0), lift = gasp ? -11 : curve * .35;
       lips.setAttribute("d", `M${-w} ${y - 6 - Math.max(lift, 0) * .4}Q0 ${y - 6 + lift} ${w} ${y - 6 - Math.max(lift, 0) * .4}C${w + 3} ${y + drop * .9} ${-w - 3} ${y + drop * .9} ${-w} ${y - 6 - Math.max(lift, 0) * .4}Z`);
       tongue.setAttribute("cy", y + drop * .48); tongue.setAttribute("rx", w * .5); tongue.setAttribute("ry", Math.max(drop * .16, 1));
+      if (lip !== undefined) {
+        teeth ||= el("path", { fill: "#FFF8EE" }, open);
+        const form = lip && window.Lips.shape(lip, 25, 38, -curve * .3), at = `translate(0 ${y})`, show = (n, on) => n.setAttribute("opacity", on ? 1 : 0);
+        show(smile, !form || form.shut); show(open, form.hole); show(teeth, form.teeth); show(tongue, form.tongue); open.setAttribute("transform", at);
+        if (form.shut) smile.setAttribute("d", `M-23 ${y - curve * .12}Q0 ${y + curve * .2} 23 ${y - curve * .12}`);
+        if (form.hole) { lips.setAttribute("d", form.hole); lips.setAttribute("stroke", "#B4524A"); lips.setAttribute("stroke-width", 3 + form.round * 4); }
+        if (form.teeth) teeth.setAttribute("d", form.teeth);
+        if (form.tongue) { tongue.setAttribute("cy", form.tongue.y); tongue.setAttribute("rx", form.tongue.rx); tongue.setAttribute("ry", form.tongue.ry); }
+      }
       sweat.setAttribute("opacity", shown === "lo" ? 1 : 0);
       sweat.setAttribute("transform", `translate(0 ${(((T * .7) % 1) * 12).toFixed(2)}) scale(${girl ? -1 : 1} 1)`);
 

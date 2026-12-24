@@ -13,6 +13,7 @@ import numpy as np
 
 import art
 import giong
+import moi
 import nguoi
 import nhac
 import sound
@@ -41,14 +42,19 @@ def mouth(clip):
 def scene_audio(project, index, folder):
     scene, custom = project["scenes"][index], {x["word"]: x["spoken"] for x in project["say"]}
     parts, t, timing, pause = [np.zeros(int(LEAD * SR))], LEAD, {"starts": [], "ends": []}, vanhoc.GAP if project["style"] == "van_hoc" else GAP
+    seen, lips = moi.wanted(project, scene), []
     for n, line in enumerate(scene["lines"], 1):
         name, look = writer.speaker(project, scene, n)
         how, rest, gap = giong.of(project, scene, n)
-        a = voice.act(giong.speak(Path(folder) / "giong", line, project["lang"], name, custom, how), look)
+        read = giong.speak(Path(folder) / "giong", line, project["lang"], name, custom, how)
+        a = voice.act(read, look)
         parts.append(np.zeros(int(rest * SR)))
         t += rest
         timing["starts"].append(t)
         timing["ends"].append(t + len(a) / SR)
+        if n in seen:
+            first = int(t * FPS + 1e-6)
+            lips.append((first, moi.track(read, voice.pronounce(line, custom), project["lang"], voice.VOICES[name][1] == "Anh", t - first / FPS, 1 if look == "ma" else len(read) / len(a))))
         parts += [a, np.zeros(int(pause * gap * SR))]
         t += len(a) / SR + pause * gap
         if n == nhac.scare(project, scene):
@@ -56,6 +62,10 @@ def scene_audio(project, index, folder):
             parts.append(np.zeros(int(nhac.PAUSE * SR)))
             t += nhac.PAUSE
     timing["frames"] = int(np.ceil((t + TAIL) * FPS))
+    if seen:
+        timing["lips"] = [0] * timing["frames"]
+        for start, one in lips:
+            timing["lips"][start:start + len(one)] = one
     clip, joined = np.zeros(timing["frames"] * SR // FPS), np.concatenate(parts)
     clip[:len(joined)] = joined
     timing["mouth"] = mouth(clip)

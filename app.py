@@ -32,6 +32,7 @@ import giong
 import goiy
 import lich
 import mau
+import moi
 import nguoi
 import nhac
 import phude
@@ -40,6 +41,7 @@ import shorts
 import soat
 import stats
 import tacpham
+import thoai
 import tiktok
 import tuan
 import traloi
@@ -55,7 +57,7 @@ PORT = int(os.environ.get("VIDEO_TOOL_PORT", "8765"))
 URL = os.environ.get("VIDEO_TOOL_URL", f"http://127.0.0.1:{PORT}").rstrip("/")  # địa chỉ công khai khi đặt sau máy chủ web
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}", URL.split("://")[-1]}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}, "music": False, "volume": nhac.USUAL, "scares": False, "feel": False, "step": "", "go": False, "recast": None, "book": None}  # cho kịch bản lưu trước khi có các mục này
+OLD = {"voice": voice.DEFAULT, "platform": "youtube", "tone": "gan_gui", "formats": ["ngang"], "caption": "", "host": "nu", "style": "so_do", "cast": [], "posts": [], "channel": "", "covers": [], "chosen": 0, "covered": 0, "series": "", "episode": 0, "subs": {}, "music": False, "volume": nhac.USUAL, "scares": False, "feel": False, "lips": False, "step": "", "go": False, "recast": None, "book": None}  # cho kịch bản lưu trước khi có các mục này
 jobs, runner = {}, ThreadPoolExecutor(1)
 project_lock = RLock()
 
@@ -117,10 +119,10 @@ def change_project(pid, change):
 
 def digest(p):
     if p["style"] == tacpham.STYLE:
-        parts = [nhac.bare(p["scenes"]), p["say"], p["style"], p["lang"], p["voice"], nguoi.bare(p["cast"])] + nhac.marks(p)
+        parts = [nhac.bare(p["scenes"]), p["say"], p["style"], p["lang"], p["voice"], thoai.heard(nguoi.bare(p["cast"]), p["scenes"])] + nhac.marks(p)
         return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
     look = [p["style"], nguoi.bare(p["cast"])] if p["style"] == "nguoi_que" else [p["theme"], p["host"]]
-    parts = [nhac.bare(p["scenes"]), p["say"], look[0], p["lang"], p["voice"], look[1]] + (nhac.marks(p) + giong.marks(p) if p["style"] == "nguoi_que" else [])
+    parts = [nhac.bare(p["scenes"]), p["say"], look[0], p["lang"], p["voice"], look[1]] + (nhac.marks(p) + giong.marks(p) if p["style"] == "nguoi_que" else []) + moi.marks(p)
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
@@ -258,6 +260,7 @@ class NewProject(BaseModel):
     style: Style | Literal[tacpham.STYLE] = "so_do"
     work: str = Field("", max_length=90)  # hai mục này của kiểu tóm tắt tác phẩm, kiểu đó không bắt buộc có content
     minutes: Literal[tacpham.MINUTES] = 10
+    talk: bool = True
     voice: Voice = voice.DEFAULT
     platform: Platform = "youtube"
     formats: Formats = ["ngang"]
@@ -291,6 +294,7 @@ class Edit(BaseModel):
     volume: int = Field(nhac.USUAL, ge=0, le=100)
     scares: bool = False
     feel: bool = False
+    lips: bool = False
     theme: str = Field("vang", pattern="^(vang|xanh|la|cam)$")
 
 
@@ -462,7 +466,7 @@ def create(body: NewProject):
         raise HTTPException(422, "YouTube Shorts chỉ nhận video tối đa 3 phút. Hãy chọn độ dài ngắn hơn.")
     p = {"id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "channel": body.channel, "lang": body.lang, "length": body.length,
          "theme": body.theme, "voice": voice.fit(body.voice, body.lang), "platform": body.platform, "host": body.host, "style": body.style, "cast": [],
-         "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "go": lich.soft.get(), "music": nhac.READY and body.style == "nguoi_que", "scares": nhac.READY and body.style == "nguoi_que", "feel": giong.READY and body.style == "nguoi_que"}
+         "formats": body.formats, "tone": body.tone, "caption": "", "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "go": lich.soft.get(), "music": nhac.READY and body.style == "nguoi_que", "scares": nhac.READY and body.style == "nguoi_que", "feel": giong.READY and body.style == "nguoi_que", "lips": True}
     p = add_project({**deepcopy(OLD), **p})
     compose(p["id"])
     return view(p)
@@ -476,7 +480,7 @@ def create_work(body):
         raise HTTPException(422, "Video tóm tắt dài hơn mức của YouTube Shorts. Hãy làm video thường rồi cắt Shorts.")
     p = add_project({**deepcopy(OLD), "id": secrets.token_hex(6), "created": time.time(), "content": body.content.strip(), "channel": body.channel, "lang": "vi", "length": "vua", "theme": body.theme,
                      "voice": voice.fit(body.voice, "vi"), "platform": body.platform, "host": "khong", "style": body.style, "formats": body.formats, "tone": "ke_chuyen", "title": body.work.strip(), "description": "", "tags": [], "say": [],
-                     "scenes": [], "videos": {}, "music": nhac.READY, "step": tacpham.WAIT, "book": tacpham.fresh(body.work, body.minutes)})
+                     "scenes": [], "videos": {}, "music": nhac.READY, "step": tacpham.WAIT, "book": tacpham.fresh(body.work, body.minutes, body.talk)})
     compose(p["id"])
     return view(load(p["id"]))
 
@@ -603,6 +607,19 @@ def another_shot(pid: str, index: int, n: int, body: Wish = Wish()):
         raise HTTPException(502, str(e))
 
 
+class Speaker(BaseModel):
+    who: str = Field("", max_length=40)
+
+
+@app.put("/api/projects/{pid}/scenes/{index}/lines/{line}/who")
+def change_speaker(pid: str, index: int, line: int, body: Speaker):
+    """Đổi người nói một câu, hình của câu đó đổi theo để thấy mặt người nói. Trang tự điền vào cảnh rồi lưu."""
+    p = work_of(pid)
+    if not 0 <= index < len(p["scenes"]) or not 1 <= line <= len(p["scenes"][index]["lines"]):
+        raise HTTPException(404, "Không có câu này.")
+    return thoai.told_by(p["scenes"][index], line, body.who, p["cast"])
+
+
 @app.get("/api/tacpham")
 def work_words():
     return tacpham.words()
@@ -632,7 +649,7 @@ def translate(pid: str):
     channel = "" if old["platform"] == "tiktok" else old["channel"] if old["channel"] in same else same[0] if len(same) == 1 else ""
     p = add_project({**deepcopy(OLD), **{k: old[k] for k in ("content", "length", "theme", "platform", "host", "style", "formats", "tone", "music", "volume", "scares", "feel") if k in old},
                      "id": secrets.token_hex(6), "created": time.time(), "lang": lang, "channel": channel, "voice": voice.fit(plans[channel]["voice"] if channel else "", lang),
-                     "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "step": "dich", "goc": pid})
+                     "lips": True, "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "step": "dich", "goc": pid})
     compose(p["id"])
     return view(p)
 
@@ -2115,7 +2132,7 @@ def make_like(mid, sid, go=False):
         r = {**r, "teller": "nguoi_dan", "talk": "it" if who == "dan_gian" else "khong"}
     plan = youtube_file()["plans"].get(ask["channel"], {}) if ask["platform"] != "tiktok" else {}
     body = NewProject(content=f"{story['title']}\n\n{story['plot']}", tone=r["tone"], voice=voice.fit(ask["voice"] or plan.get("voice") or voice.DEFAULT, ask["lang"]), **{k: ask[k] for k in ("channel", "platform", "style", "lang", "length", "formats")})
-    p = add_project({**deepcopy(OLD), **body.model_dump(), "id": secrets.token_hex(6), "created": time.time(), "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "go": go,
+    p = add_project({**deepcopy(OLD), **body.model_dump(), "id": secrets.token_hex(6), "created": time.time(), "title": "", "description": "", "tags": [], "say": [], "scenes": [], "videos": {}, "go": go, "lips": True,
                      "mau": {"id": mid, "wish": ask["wish"], "follow": ask.get("follow", "moi"), "manner": mau.manner(r, s["so"], s["seconds"]) + (mau.about(ask["who"], who) if who else ""), "source": f"Tư liệu: {s['title']} {s['url']}".strip() if who else ""}})
     store(DATA / p["id"] / "mau.json", {"said": json.loads((sample_folder(mid) / "loi.json").read_text()), "names": r["names"], "lang": r["lang"], "title": s["title"]})
     change_sample(mid, lambda s: next(x for x in s["stories"] if x["id"] == sid).update(made=p["id"]))

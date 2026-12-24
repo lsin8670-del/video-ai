@@ -4,6 +4,7 @@ Hình vẽ ra sao là việc của stage/vanhoc*.js, ở đây chỉ dùng các 
 import math
 import time
 
+import thoai
 import vanhoc
 import writer
 from writer import text
@@ -13,9 +14,9 @@ WAIT, OPEN, WRITING = "dan_y", "chon", "viet"  # step: chờ AI lập dàn ý, c
 
 
 # ---------- dữ liệu ----------
-def fresh(work, minutes):
-    """Phần riêng của kiểu này trong project. draft là các phần lời đã viết khi chưa đủ cả phim, redo là chương đang viết lại, making là các khổ đang làm dở."""
-    return {"work": text(work, 90), "minutes": minutes, "author": {}, "year": None, "place": "viet", "question": "", "reflection": "", "chapters": [], "checks": [], "draft": [], "redo": 0, "making": []}
+def fresh(work, minutes, talk=False):
+    """Phần riêng của kiểu này trong project. draft là các phần lời đã viết khi chưa đủ cả phim, redo là chương đang viết lại, making là các khổ đang làm dở, talk là nhân vật có lời thoại."""
+    return {"work": text(work, 90), "minutes": minutes, "author": {}, "year": None, "place": "viet", "question": "", "reflection": "", "chapters": [], "checks": [], "draft": [], "redo": 0, "making": [], "talk": talk}
 
 
 def minutes_of(v):
@@ -32,7 +33,7 @@ def clean(p):
     s = vanhoc.clean({**p, **{k: b[k] for k in ("work", "author", "year", "place", "question", "reflection")}})
     b = {**b, **{k: s[k] for k in ("work", "author", "year", "place", "question", "reflection")}, "chapters": chapters_of(b["chapters"]),
          "checks": [{"text": text(x.get("text"), 300), "done": x.get("done") is True, "chapter": vanhoc.number(x.get("chapter"), 0, MANY, 0)} for x in vanhoc.dicts(b["checks"], 200) if text(x.get("text"), 300)]}
-    b["rights"] = vanhoc.rights(b["author"])
+    b["rights"], b["talk"] = vanhoc.rights(b["author"]), b["talk"] is True
     return {**{k: s[k] for k in ("title", "description", "caption", "tags", "say", "cast")}, "book": b, "scenes": headed(s["scenes"], b)}
 
 
@@ -51,18 +52,20 @@ def headed(scenes, b):
 def edit(old, sent):
     """Bản vừa sửa trên trang. Có kịch bản rồi thì không thêm, bớt chương vì lời kể đã viết theo dàn ý. Phần lời viết dở nào không còn khớp dàn ý thì bỏ."""
     was, new = old["book"], sent["book"] or {}
-    b = {**was, **{k: new[k] for k in ("work", "author", "year", "place", "question", "reflection", "chapters", "checks") if k in new}, "minutes": new["minutes"] if new.get("minutes") in MINUTES else was["minutes"]}
+    b = {**was, **{k: new[k] for k in ("work", "author", "year", "place", "question", "reflection", "chapters", "checks", "talk") if k in new}, "minutes": new["minutes"] if new.get("minutes") in MINUTES else was["minutes"]}
     if old["scenes"] and len(chapters_of(b["chapters"])) != len(was["chapters"]):
         raise ValueError("Đã có kịch bản nên không thêm, bớt chương được. Hãy bấm Sửa dàn ý trước.")
     out = clean({**sent, "book": b})
     b = out["book"]
     if not old["scenes"]:
         before, now = was["chapters"], b["chapters"]
-        same = 0 if any(b[k] != was[k] for k in ("work", "author", "year", "question")) else next((n for n, (x, y) in enumerate(zip(before, now)) if x != y), min(len(before), len(now)))
+        same = 0 if any(b[k] != was[k] for k in ("work", "author", "year", "question", "talk")) else next((n for n, (x, y) in enumerate(zip(before, now)) if x != y), min(len(before), len(now)))
         ending = {len(before), len(now)} if b["reflection"] != was["reflection"] or len(before) != len(now) else set()  # chương cuối kết bằng câu ngẫm
         b["draft"] = [d for d in was["draft"] if d["chapter"] <= same and d["chapter"] not in ending]
         if {c["name"] for c in old["cast"]} - {c["name"] for c in out["cast"]}:  # lời và hình đã viết còn nhắc người vừa bỏ hoặc đổi tên
             b["draft"] = []
+    if b["talk"] or any(s.get("says") for s in out["scenes"]):
+        thoai.give_voices(out["cast"], sent["voice"])
     return out
 
 
@@ -71,8 +74,10 @@ def outline(p, cfg):
     """Dàn ý AI vừa lập, thay cho dàn ý và nhân vật đang có."""
     b = p["book"]
     got = vanhoc.outline(b["work"], cfg, p["content"], b["minutes"])
+    if b["talk"]:
+        thoai.give_voices(got["cast"], p["voice"])
     return {**{k: got[k] for k in ("title", "description", "tags", "say", "cast")}, "step": OPEN,
-            "book": {**fresh(b["work"], b["minutes"]), **{k: got[k] for k in ("work", "author", "year", "place", "question", "reflection", "chapters")}, "checks": [{"text": x, "done": False, "chapter": 0} for x in got["check"]]}}
+            "book": {**fresh(b["work"], b["minutes"], b["talk"]), **{k: got[k] for k in ("work", "author", "year", "place", "question", "reflection", "chapters")}, "checks": [{"text": x, "done": False, "chapter": 0} for x in got["check"]]}}
 
 
 def opened(p):
@@ -117,13 +122,14 @@ def write(p, cfg, keep, progress):
         name = f"chương {n}/{len(b['chapters'])}" + (f", phần {part}/{many}" if many > 1 else "")
         progress(i / len(jobs), f"AI đang viết lời {name}")
         past = [s for s in p["scenes"] if s["chapter"] < n] + [s for d in sorted(draft, key=lambda d: (d["chapter"], d["part"])) if (d["chapter"], d["part"]) < (n, part) for s in d["scenes"]]
-        got = vanhoc.narrate(plan, n - 1, cfg, [x for s in past for x in s["lines"]], part, many, p["content"])
+        got = vanhoc.narrate(plan, n - 1, cfg, [x for s in past for x in thoai.told(s)], part, many, p["content"], b["talk"])
+        says = got["says"]
         progress((i + .4) / len(jobs), f"AI đang chọn hình {name}")
-        shots, tunes = vanhoc.shoot(plan, got["lines"], cfg, [x for s in past[-3:] for x in s["shots"]][-3:])
+        shots, tunes = vanhoc.shoot(plan, got["lines"], cfg, [x for s in past[-3:] for x in s["shots"]][-3:], says)
         progress((i + .7) / len(jobs), f"AI đang soát hình {name}")
-        shots = vanhoc.arrange(vanhoc.review(plan, got["lines"], shots, cfg), got["lines"])
+        shots = thoai.cover(vanhoc.arrange(vanhoc.review(plan, got["lines"], shots, cfg, says), got["lines"], says), got["lines"], says)
         near = [f"Câu này gần như chép nguyên tư liệu, nên viết lại: {got['lines'][k]}" for k in vanhoc.copied(got["lines"], p["content"])]
-        one = {"chapter": n, "part": part, "scenes": [{**s, "chapter": n} for s in vanhoc.split(got["lines"], shots, tunes)], "check": got["check"] + near, "say": got["say"]}
+        one = {"chapter": n, "part": part, "scenes": [{**s, "chapter": n} for s in vanhoc.split(got["lines"], shots, tunes, says)], "check": got["check"] + near, "say": got["say"]}
         keep(one)
         draft.append(one)
 
@@ -146,11 +152,11 @@ ONE = vanhoc._obj(shot=vanhoc.SHOT)
 def another(p, index, n, wish, cfg):
     """Hình khác thay cho hình thứ n của một cảnh, vẫn đi cùng câu cũ."""
     scene, plan = p["scenes"][index], plan_of(p)
-    system = vanhoc.shot_prompt(plan) + """
+    system = vanhoc.shot_prompt(plan) + (thoai.FILM if scene.get("says") else "") + """
 
 VIỆC LẦN NÀY: chọn một hình KHÁC thay cho hình số <thay> trong <hinh>, vẫn cho thấy đúng việc câu của nó đang nói, khác các hình bên cạnh về cỡ hình hoặc vật chính. <y_muon> là điều người làm phim muốn thấy trong hình, theo nó nếu vẽ được bằng các từ ở trên. Trả về shot với cùng line."""
     chapter = plan["chapters"][scene["chapter"] - 1]
-    user = "\n".join([vanhoc.tag("loi_ke", "\n".join(f"{i}. {x}" for i, x in enumerate(scene["lines"], 1))), vanhoc.tag("boi_canh", f"{plan['work']}. {chapter['name']}: {chapter['plot']}"),
+    user = "\n".join([vanhoc.tag("loi_ke", thoai.numbered(scene["lines"], {x["line"]: x["who"] for x in scene.get("says", [])})), vanhoc.tag("boi_canh", f"{plan['work']}. {chapter['name']}: {chapter['plot']}"),
                       vanhoc.tag("hinh", "\n".join(f"{i}. {vanhoc._brief(s)}" for i, s in enumerate(scene["shots"], 1))), vanhoc.tag("thay", n + 1), vanhoc.tag("y_muon", wish)])
     got = vanhoc.clean_shot(writer.ask(system, user, cfg, ONE).get("shot"), p["cast"], len(scene["lines"]), plan["place"])
     if not got:

@@ -118,7 +118,7 @@
   };
   function gown(o, T) { const f = i => Math.sin(T * 2.2 + i * 1.4) * 9; curve([[-34, -88], [0, -98], [34, -88], [44, -20], [60, 70], [50 + f(1), 112], [22 + f(2), 88], [f(3), 116], [-24 + f(4), 90], [-54 + f(5), 110], [-58, 66], [-44, -20]], true, 1.2); paint(o.shirt, 6); }
   const KIT = { pen: () => c, paint, curve, line, oval, shape, dye, face, INK };   // cho nguoi.js
-  /* o: x, y, size, face (1 phải, -1 trái), walked (quãng đường đã đi), moving 0-1, pose, k (0-1 mức vào tư thế), aim, mood, talk, icon, look, ghost, shirt, id, T, back */
+  /* o: x, y, size, face (1 phải, -1 trái), walked (quãng đường đã đi), moving 0-1, pose, k (0-1 mức vào tư thế), aim, mood, talk, lip (khẩu hình theo lời, xem Lips), icon, look, ghost, shirt, id, T, back */
   function person(o) {
     const kind = LOOKS[o.look]?.ghost && GHOSTS[o.ghost], L = kind ? { ...LOOKS.ma, ...kind } : LOOKS[o.look] || LOOKS.nam, s = o.size * L.size, m = o.moving || 0, T = o.T, id = o.id || 0, k = o.k || 0, is = p => o.pose === p ? k : 0;
     const phase = (o.walked || 0) / s / (2 * STRIDE), sit = is("ngoi") * (1 - m), joy = is("nhay") * Math.abs(Math.sin(T * 6.5)) * 46, hop = (o.hop || 0) + joy + (L.ghost ? 34 + Math.sin(T * 1.8 + id) * 9 : 0), F = o.figure && !L.ghost && window.Nguoi?.(KIT, o, T), skin = F ? F.skin : L.skin || SKIN, down = is("nga");
@@ -189,8 +189,9 @@
     }
     if (o.look === "ong") { curve([[-6, 26], [12, 20], [32, 26], [12, 30]], true, .6); paint(L.hair, 3); }
     const y = o.look === "ong" ? 37 : 33, talk = o.talk || 0;
-    if (talk > .08) { oval(13, y, 11, 3 + talk * 11, .5); paint("#5B1E1A", 4); }
-    else if (o.mood === "bat_ngo") { oval(14, y + 1, 7, 10, .5); paint("#5B1E1A", 4); }
+    if (o.lip) { c.save(); c.translate(13, y); Lips.paint(c, Lips.shape(o.lip, 13, 21, -f[3] * .3), { ink: INK, line: 4, shut: 5, hole: "#5B1E1A", teeth: "#FFF8E6", tongue: "#C4574D" }); c.restore(); }
+    else if (talk > .08) { oval(13, y, 11, 3 + talk * 11, .5); paint("#5B1E1A", 4); }
+    else if (o.mood === "bat_ngo" && o.lip === undefined) { oval(14, y + 1, 7, 10, .5); paint("#5B1E1A", 4); }
     else line([[1, y], [13, y + f[3]], [25, y]], 5, INK, .6);
     if (L.fangs) for (const e of [-1, 1]) shape([[13 + e * 6, y - 1], [13 + e * 13, y - 1], [13 + e * 10, y + 13]], "#FFF8E6", 2.5, .4);
     if (o.mood === "buon") { const d = T * .8 % 1; c.globalAlpha = 1 - d; oval(-10, 22 + d * 26, 4, 6, .3); paint("#8CC3E0", 2); c.globalAlpha = 1; }
@@ -515,12 +516,13 @@
       const walked = p.keys.slice(0, n + 1).reduce((sum, q, i) => sum + Math.abs(p.where(q, i < n ? p.keys[i + 1].start : t).x - q.from), 0) + stroll;
       return { p, key, w, x: w.x - (cam - stroll), walked, on: t >= key.start, there: !n && key.b.line === 1 && !key.go && ["ngoi", "nam"].includes(key.b.do) ? 1 : ease(t, key.start + key.go, .35), strolling: key.walk ? ease(t, key.start, .25) : 0 };
     });
+    const heard = tm.lips && !tm.still && s.beats.some(b => b.talk && t > tm.starts[b.line - 1] - .1 && t < tm.ends[b.line - 1] + .1);
     // Người đứng thấp hơn vẽ sau. Trẻ con đứng gần máy quay hơn một chút.
     cast.map(a => {
       const { p, key, w } = a, b = key.b, before = p.keys[p.keys.indexOf(key) - 1]?.b, live = a.on ? b : before || { mood: "thuong" }, moving = Math.max(w.moving, a.strolling);
       const others = cast.filter(q => q !== a && q.x > 0 && q.x < V.W), near = others.sort((u, v) => Math.abs(u.x - a.x) - Math.abs(v.x - a.x))[0];
       const target = near ? Math.sign(near.x - a.x) : a.x < V.W * .6 ? 1 : -1, face = live.do === "nam" && !w.moving ? -1 : a.strolling ? 1 : w.moving ? w.d : live.do === "chi" && shown ? Math.sign(aim[0] - a.x) || 1 : target || 1;
-      const shock = live.do === "giat_minh" ? t - key.start - key.go : -1, talking = a.on && b.talk && t < plan.end(b.line) + .05 && !tm.still;
+      const shock = live.do === "giat_minh" ? t - key.start - key.go : -1, talking = a.on && b.talk && t < plan.end(b.line) + .05 && !tm.still, quiet = heard || p.keys.some(q => q.b.talk) ? 0 : undefined;
       const pose = { chi: "chi", vay: "vay", ngoi: "ngoi", nghi: "nghi", om_dau: "om_dau", nhay: "nhay", nga: "nga", nam: "nga" }[live.do];
       const seen = p.ghost ? .9 * (!a.on ? live !== b && !before && b.do === "vao" ? 0 : 1 : b.do === "vao" && !before ? ease(t, key.start, 1.4) : b.do === "ra" ? 1 - ease(t, key.start, 1.2) : 1) : 1;
       const point = shown ? aim : [near ? near.x : a.x + face * 400, V.feet - 330];
@@ -528,7 +530,7 @@
       return { y: live.do === "nam" && plan.bed ? mix(ground, plan.bed[1] + 52 * p.size, a.there) : ground, shock, draw() {
         seed = 20000 + p.id * 900; if (!seen) return;
         const top = c; if (p.ghost) { const g = GHOSTS[p.who.ghost]; glow(a.x, this.y - (g?.high || 230), 330, g?.halo || "#CFE3F2", (g?.glare || .35) * seen); c = layer(top); }
-        person({ x: a.x, y: this.y, size: V.size, face, walked: a.walked, moving, pose, k: a.on ? a.there : 0, aim: point, mood: shock > -.01 && shock < 9e9 && live.do === "giat_minh" ? "bat_ngo" : live.mood, talk: talking ? tm.mouth?.[Math.floor(t * 15)] || 0 : 0,
+        person({ x: a.x, y: this.y, size: V.size, face, walked: a.walked, moving, pose, k: a.on ? a.there : 0, aim: point, mood: shock > -.01 && shock < 9e9 && live.do === "giat_minh" ? "bat_ngo" : live.mood, talk: talking && !tm.lips ? tm.mouth?.[Math.floor(t * 15)] || 0 : 0, lip: tm.lips && (talking ? Lips.at(tm, t) : quiet),
           hop: shock > 0 ? Math.sin(clamp(shock / .4) * Math.PI) * 34 : 0, gaze: live.do === "chi" && shown ? 1 : 0, icon: live.icon, look: p.who.look, ghost: p.who.ghost, figure: p.who.figure, shirt: SHIRTS[p.who.shirt] || SHIRTS.xanh, id: p.id, T: t });
         if (p.ghost) { top.save(); top.setTransform(1, 0, 0, 1, 0, 0); top.globalAlpha = seen; top.drawImage(c.canvas, 0, 0); top.restore(); c = top; }
         if (shock > .05 && shock < 1.4) { const f = { lines: ["!"], size: 150, weight: 800 }; c.save(); c.translate(a.x + face * 110, this.y - p.size * 330 - 130); c.rotate(face * .12); const z = 1 + .5 * (1 - ease(shock, .05, .16)); c.scale(z, z); font(150, 800); c.textAlign = "center"; c.lineJoin = "round"; c.lineWidth = 14; c.strokeStyle = INK; c.strokeText("!", 0, 144); put(f, 0, 0, "#FFD35A"); c.restore(); }

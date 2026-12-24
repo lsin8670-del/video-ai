@@ -69,8 +69,9 @@
       const by = -19 + m[2] + (girl ? -1 : 0), near = e < 0; line(near ? [[x - 13, by + m[1]], [x, by - 3], [x + 11, by + m[0]]] : [[x - 9, by + m[0]], [x, by - 3], [x + 9, by + m[1]]], girl ? 3.4 : kid ? 3.4 : 6, old ? "#8C857A" : dim(hair, .2), .4);
     }
     line([[24, -8], [31 + nose * .5, 10], [35 + nose, 18 + nose * .4], [27, 22 + nose * .3], [22, 20]], 3, dark, .3);
-    const y = 38 + (girl ? -2 : 0), open = Math.max(m[5], o.talk || 0);
-    if (open) { area([[6, y - 4], [18, y - 7], [32, y - 4], [31, y + 5 + open * 9], [19, y + 9 + open * 11], [8, y + 4 + open * 8]], "#551A18", { tex: 0, line: 2.8, shake: .3 }); if (open > .6) area([[10, y - 3], [19, y - 5], [29, y - 3], [28, y + 1], [12, y + 1]], "#EFE3CC", { tex: 0, line: 0, shake: .2 }); }
+    const y = 38 + (girl ? -2 : 0), blank = o.lips === "trong", open = o.lips === undefined ? Math.max(m[5], o.talk || 0) : 0;   // lips: "trong" để miệng cho V.speak vẽ, 0 là ngậm miệng nghe
+    if (blank) V.mouth = { at: V.c.getTransform(), y: ["rau_dai", "quai_non"].includes(o.beard) ? 40 : y + (o.beard === "ria" ? 2 : 0), curve: m[3], bearded: ["ria", "rau_dai", "quai_non"].includes(o.beard), girl, kid, skin, dark };
+    else if (open) { area([[6, y - 4], [18, y - 7], [32, y - 4], [31, y + 5 + open * 9], [19, y + 9 + open * 11], [8, y + 4 + open * 8]], "#551A18", { tex: 0, line: 2.8, shake: .3 }); if (open > .6) area([[10, y - 3], [19, y - 5], [29, y - 3], [28, y + 1], [12, y + 1]], "#EFE3CC", { tex: 0, line: 0, shake: .2 }); }
     else { line([[8, y - m[3] * .55], [19, y + m[3] * .75 + 1], [31, y - m[3] * .55]], girl ? 4 : 3.4, girl ? "#8E3A32" : "#5E2A22", .3); if (!kid) thin([[15, y + 8], [24, y + 8]], 2, dark, .6); }
     if (m[3] < -4 || old) thin([[-1, 24], [3, 32], [2, 40]], 2, dark, .8);
     if (o.mood === "khoc") for (const [x, l] of [[6, 26], [35, 20]]) { V.c.globalAlpha *= .8; line([[x, 4], [x + 1, 4 + l * .5], [x - 1, 4 + l]], 3.6, "#BFD8DF", .3); V.c.globalAlpha = Math.min(1, V.c.globalAlpha / .8); }
@@ -81,8 +82,8 @@
     // râu
     const grey = old ? "#BFB7A8" : dim(hair, .1);
     if (o.beard === "ria") area([[6, 30], [20, 25], [34, 29], [40, 36, 1], [28, 33], [20, 31], [10, 34], [-1, 38, 1]], grey, { line: 2, tex: .6 });
-    if (o.beard === "rau_dai") { area([[-16, 32], [0, 44], [8, 33], [20, 28], [33, 32], [39, 42], [36, 74], [22, 104, 1], [6, 84], [-10, 58]], grey, { line: 3, turn: 85 }); line([[9, 40], [19, 42], [30, 40]], 3, "#5E2A22", .3); }
-    if (o.beard === "quai_non") { area([[-40, 2], [-28, 14], [-14, 34], [4, 44], [8, 32], [20, 27], [33, 31], [42, 34], [36, 58], [18, 70], [0, 66], [-24, 48], [-42, 22]], grey, { line: 3, turn: 70 }); line([[9, 40], [19, 42], [30, 40]], 3.4, "#7A3A30", .3); }
+    if (o.beard === "rau_dai") { area([[-16, 32], [0, 44], [8, 33], [20, 28], [33, 32], [39, 42], [36, 74], [22, 104, 1], [6, 84], [-10, 58]], grey, { line: 3, turn: 85 }); if (!blank) line([[9, 40], [19, 42], [30, 40]], 3, "#5E2A22", .3); }
+    if (o.beard === "quai_non") { area([[-40, 2], [-28, 14], [-14, 34], [4, 44], [8, 32], [20, 27], [33, 31], [42, 34], [36, 58], [18, 70], [0, 66], [-24, 48], [-42, 22]], grey, { line: 3, turn: 70 }); if (!blank) line([[9, 40], [19, 42], [30, 40]], 3.4, "#7A3A30", .3); }
     if (o.beard === "lom_chom") { V.c.globalAlpha *= .6; for (let i = 0; i < 26; i++) { const x = V.rnd(-22, 38), z = V.rnd(28, 58); if (z > 58 - Math.abs(x - 12) * .4 || Math.abs(z - 38) < 5 && x > 5) continue; line([[x, z], [x - 1, z + 5]], 2.2, grey, .2); } V.c.globalAlpha = Math.min(1, V.c.globalAlpha / .6); }
     // tóc phía trước
     if (!wraps) {
@@ -96,6 +97,15 @@
     }
     cover(o, L, hat);
   }
+  /* Miệng của người đang nói, vẽ từng khung hình lên hình người đã vẽ sẵn. m là chỗ của miệng V.person để lại trong V.mouth, lip là khẩu hình, 0 là ngậm. */
+  V.speak = (m, lip) => {
+    const c = V.c, { a, b, c: q, d, e, f } = m.at, drop = lip ? lip[0] : 0; c.save(); c.transform(a, b, q, d, e, f); c.translate(19.5, m.y);
+    const lips = blend(m.skin, m.girl ? "#A23B35" : "#8C4638", m.girl ? .62 : .42), ink = m.girl ? "#7A2C27" : "#4E221C";
+    if (lip) Lips.paint(c, Lips.shape(lip, 12.5, m.kid ? 17 : 20, -m.curve * .4), { ink, line: 1.8, shut: 3, lip: lips, rim: m.girl ? 2.4 : 1.8, hole: "#4A1614", teeth: "#EFE3CC", tongue: "#A8483F" });
+    else { c.lineCap = "round"; c.strokeStyle = m.girl ? "#8E3A32" : "#5E2A22"; c.lineWidth = m.girl ? 4 : 3.4; c.beginPath(); c.moveTo(-11.5, -m.curve * .55); c.quadraticCurveTo(0, m.curve * 1.6 + 2, 11.5, -m.curve * .55); c.stroke(); }
+    if (!m.kid && !m.bearded) { c.globalAlpha = .6; c.strokeStyle = m.dark; c.lineWidth = 2; c.beginPath(); c.moveTo(-4, 8 + drop * 15); c.lineTo(4.5, 8 + drop * 15); c.stroke(); }
+    c.restore();
+  };
   /* ---------- mũ, khăn ---------- */
   function cover(o, L, hat) {
     const main = L.hatc, back = o.back;
@@ -228,7 +238,7 @@
     skirted ? skirt(o, L, P, hip) : legs(o, L, P, hip);
     upper(() => {
       body(o, L, P, hip);
-      const z = kid ? 1.42 : teen ? 1.1 : 1.05; c.save(); c.translate(4 + (P.lean || 0) * 20 + (old ? 8 : 0), L.sh - 6); c.rotate(P.tilt || 0); c.scale(z / (thinner ? .97 : fat ? 1.03 : 1), z); c.translate(0, -56); head(o, L); c.restore();
+      const z = kid ? 1.42 : teen ? 1.1 : 1.05; c.save(); c.translate(4 + (P.lean || 0) * 20 + (old ? 8 : 0), L.sh - 6); c.rotate((P.tilt || 0) + (o.nod || 0) * .022); c.scale(z / (thinner ? .97 : fat ? 1.03 : 1), z); c.translate(0, -56); head(o, L); c.restore();
       if (P.cross || P.over || big) { L.over = 1; far = arm(o, L, P, false); }
       if (held && V.hold && !P.bound) { c.save(); c.translate(far.h[0] + far.u[0] * 8, far.h[1] + far.u[1] * 8); if (P.tool) c.rotate(.5 - .5 * s1(o.p || 0)); else if (o.pose === "uong") c.rotate(-1.9); c.scale(1 / k * (kid ? .8 : 1), 1 / k * (kid ? .8 : 1)); V.hold(held); c.restore(); if (!big) hand(far.h[0], far.h[1], far.turn, o, L, "nam"); }
       if (P.between) { c.save(); c.scale(1 / k, 1 / k); P.between(); c.restore(); hand(far.h[0], far.h[1], far.turn, o, L, "xoe"); }

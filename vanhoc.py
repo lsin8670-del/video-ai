@@ -9,8 +9,9 @@ import re
 import numpy as np
 
 import sound
+import thoai
 import writer
-from voice import SR
+from voice import SR, VOICES, language
 from writer import named, text
 
 VIEWS = {"rong": "toàn cảnh một nơi, người nhỏ, 0-3 người", "hai_nguoi": "1-2 người từ gối trở lên, để thấy họ làm gì với nhau", "can": "gần mặt đúng 1 người, để thấy cảm xúc", "dam_dong": "đám đông, có thể có 1-2 nhân vật ở giữa, phải có crowd", "vat": "quay cận 1-3 đồ vật, không có người, items chọn trong danh sách ĐỒ VẬT"}
@@ -96,6 +97,8 @@ def clean_cast(cast):
                 look["number"] = text(x["number"], 5)
             looks.append({"when": text(x.get("when"), 120), **look})
         out[name] = {"name": name, **({"role": text(c["role"], 120)} if text(c.get("role"), 120) else {}), "looks": looks}
+        if not kind and c.get("voice") in VOICES and language(c["voice"]) == "vi":
+            out[name]["voice"] = c["voice"]
     return list(out.values())
 
 
@@ -153,11 +156,12 @@ def clean(script):
     """Kịch bản từ AI hoặc từ trang sửa thành dữ liệu mà phần dựng hình luôn vẽ được."""
     cast, place, scenes = clean_cast(script.get("cast")), one(script.get("place"), ("viet", "au"), "viet"), []
     for s in dicts(script.get("scenes"), writer.MAX_SCENES):
-        lines = [t for t in (text(x, 400) for x in rows(s.get("lines"))) if t][:12]
+        kept = [(n, t) for n, x in enumerate(rows(s.get("lines")), 1) if (t := text(x, 400))][:12]
+        lines, says = [t for _, t in kept], thoai.clean(s.get("says"), {n: i for i, (n, _) in enumerate(kept, 1)}, cast)
         shots = [x for x in (clean_shot(x, cast, len(lines), place) for x in dicts(s.get("shots"), 30)) if x]
         if lines:
             shots = sorted(shots, key=lambda x: x["line"]) or [clean_shot({}, cast, 1, place)]
-            scenes.append({"lines": lines, "heading": text(s.get("heading"), 70), "sub": text(s.get("sub"), 80), "tune": one(s.get("tune"), writer.TUNES, "yen"), "items": [], "shots": shots, **({"chapter": number(s["chapter"], 1, 99, 1)} if s.get("chapter") else {})})
+            scenes.append({"lines": lines, "heading": text(s.get("heading"), 70), "sub": text(s.get("sub"), 80), "tune": one(s.get("tune"), writer.TUNES, "yen"), "items": [], "shots": shots, **({"says": says} if says else {}), **({"chapter": number(s["chapter"], 1, 99, 1)} if s.get("chapter") else {})})
     a = script.get("author") if isinstance(script.get("author"), dict) else {}
     author = {"name": text(a.get("name"), 60), "born": number(a.get("born"), -900, 2100, None), "died": number(a.get("died"), -900, 2100, None), "alive": a.get("alive") is True}
     return {**{k: text(script.get(k), n) for k, n in (("title", 100), ("work", 90), ("caption", 2000), ("question", 300), ("reflection", 600))}, "description": str(script.get("description") or "").replace("\u2014", "-").strip()[:3000], "author": author, "year": number(script.get("year"), -900, 2100, None), "place": place,
@@ -206,7 +210,7 @@ def another(s, view=None):
     return {**s, "view": view, "crowd": None, "people": [dict(p) for p in s["people"][:{"can": 1, "hai_nguoi": 2}.get(view, 3)]]}
 
 
-def arrange(shots, lines):
+def arrange(shots, lines, says=()):
     """Mỗi hình khoảng 4-7 giây: câu dài thêm một hình cùng nơi, câu ngắn dùng tiếp hình trước, hai hình liền nhau không giống nhau."""
     met = lambda s: {a.get("who") or a["kind"] for a in s.get("animals", [])}
     at, out, held = {}, [], 0                       # held: hình cuối đã đứng bao nhiêu giây
@@ -226,7 +230,7 @@ def arrange(shots, lines):
         group = group[:max(int(long / SHORT), 1)]
         if len(group) == 1 and long > LONG:
             group += [x for x in [another(group[0], "can" if group[0]["view"] in ("rong", "dam_dong") else None)] if x]
-        out += [agree(line, {**s, "line": n}) for s in group]
+        out += [{**s, "line": n} if n in says else agree(line, {**s, "line": n}) for s in group]     # người ta nói tới đêm qua không có nghĩa là đang đêm
         held = long / len(group)
     look, turn = lambda s: (s["view"], s["back"], [x["what"] for x in s["items"]], [p["who"] for p in s["people"]], met(s)), list(MOVES)
     for i in range(1, len(out)):
@@ -256,7 +260,7 @@ def part(base, timings, a, b):
         last = base["scenes"][a - 1]
         before = [last["shots"][-1], cuts(last, timings[a - 1])[-1]]
     seen = {p["who"] for x in [*(x for s in scenes for x in s["shots"]), *(before or [])[:1]] for p in [*x["people"], *x.get("animals", [])] if p.get("who")}
-    return [{**base, "scenes": scenes, "cast": [c for c in base["cast"] if c["name"] in seen]}, timings[a:b], before, a > 0, b == len(timings) or bool(base["scenes"][b]["heading"])]
+    return [{**base, "scenes": scenes, "cast": [{k: v for k, v in c.items() if k != "voice"} for c in base["cast"] if c["name"] in seen]}, timings[a:b], before, a > 0, b == len(timings) or bool(base["scenes"][b]["heading"])]
 
 
 # ---------- viết ----------
@@ -330,7 +334,7 @@ def _short(options):
     return ", ".join(f"{k} ({v})" for k, v in options.items())
 
 
-def narrate(plan, n, cfg, told=(), part=1, parts=1, content=""):
+def narrate(plan, n, cfg, told=(), part=1, parts=1, content="", talk=False):
     """Lời kể của chương n (từ 0). Chương dài viết làm nhiều phần."""
     c, last = plan["chapters"][n], n == len(plan["chapters"]) - 1
     words, first, end = round(c["minutes"] / parts * WORDS / 10) * 10, n == 0 and part == 1, last and part == parts
@@ -345,14 +349,14 @@ Viết {"" if parts == 1 else f"phần {part}/{parts} của "}chương {n + 1} "
 - Gọi nhân vật nhất quán. Người nghe chỉ nghe, không đọc, nên câu nào cũng phải rõ đang nói về ai.
 - {SAFE}
 - Số viết bằng chữ số khi là năm, còn lại viết bằng chữ. Không emoji, markdown, dấu gạch ngang dài.
-- say: tên nước ngoài có trong lines kèm phiên âm bằng âm tiết tiếng Việt."""
-    about = {k: plan[k] for k in ("work", "author", "year", "question", "reflection")} | {"cast": [x["name"] + (f" ({x['role']})" if x.get("role") else "") for x in plan["cast"]], "chapters": [{"n": i, "name": x["name"], "plot": x["plot"]} for i, x in enumerate(plan["chapters"], 1)], "check": plan["check"]}
+- say: tên nước ngoài có trong lines kèm phiên âm bằng âm tiết tiếng Việt.""" + ("\n" + thoai.TELL if talk else "")
+    about = {k: plan[k] for k in ("work", "author", "year", "question", "reflection")} | {"cast": [x["name"] + (f" ({x['role']})" if x.get("role") else "") + (", con vật" if talk and is_animal(x) else "") for x in plan["cast"]], "chapters": [{"n": i, "name": x["name"], "plot": x["plot"]} for i, x in enumerate(plan["chapters"], 1)], "check": plan["check"]}
     user = tag("dan_y", json.dumps(about, ensure_ascii=False)) + "\n" + tag("da_ke", "\n".join(told)) + ("\n" + tag("tu_lieu", content[:60000]) if content.strip() else "")
-    got = writer.ask(system, user, cfg, TOLD)
-    lines = [t for t in (text(x, 400) for x in rows(got.get("lines"), 400)) if t]
+    got = writer.ask(system, user, cfg, thoai.TOLD if talk else TOLD)
+    lines, says, quoted = thoai.said(got.get("lines"), plan["cast"]) if talk else ([t for t in (text(x, 400) for x in rows(got.get("lines"), 400)) if t], {}, [])
     if not lines:
         raise writer.WriterError(f"AI không viết được chương {n + 1}. Hãy thử lại.")
-    return {"lines": lines, "check": [text(x, 300) for x in rows(got.get("check"))], "say": dicts(got.get("say"))}
+    return {"lines": lines, "says": says, "check": quoted + [text(x, 300) for x in rows(got.get("check"))], "say": dicts(got.get("say"))}
 
 
 def look(person, n):
@@ -397,10 +401,10 @@ crowd: null, hoặc kind {_short(CROWDS)}, many 3-14, mood.
 tunes: chỗ nhạc nền đổi, line là câu bắt đầu, phần tử đầu là câu 1: {_short(writer.TUNES)}. Mỗi đoạn nhạc dài ít nhất 6 câu."""
 
 
-def shoot(plan, lines, cfg, before=()):
+def shoot(plan, lines, cfg, before=(), says={}):
     """Hình cho từng câu. before là vài hình cuối của phần trước để nối cho liền."""
-    user = tag("loi_ke", "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))) + "\n" + tag("boi_canh", json.dumps({"tac_pham": plan["work"], "chuong": [f"{c['name']}: {c['plot']}" for c in plan["chapters"]], "hinh_truoc": [_brief(s) for s in before]}, ensure_ascii=False))
-    got = writer.ask(shot_prompt(plan), user, cfg, SHOTS)
+    user = tag("loi_ke", thoai.numbered(lines, says)) + "\n" + tag("boi_canh", json.dumps({"tac_pham": plan["work"], "chuong": [f"{c['name']}: {c['plot']}" for c in plan["chapters"]], "hinh_truoc": [_brief(s) for s in before]}, ensure_ascii=False))
+    got = writer.ask(shot_prompt(plan) + (thoai.FILM if says else ""), user, cfg, SHOTS)
     shots = [s for s in (clean_shot(x, plan["cast"], len(lines), plan["place"]) for x in dicts(got.get("shots"), 400)) if s]
     if not shots:
         raise writer.WriterError("AI không chọn được hình cho lời kể. Hãy thử lại.")
@@ -441,10 +445,12 @@ def lacks(line, shots, cast):
     return [(kind, who) for kind, who in spoken_of(line, cast) if (who or kind) not in have]
 
 
-def with_animals(lines, shots, cast):
+def with_animals(lines, shots, cast, says=()):
     """Câu nói về một con vật đang có mặt mà hình không có nó thì đặt nó vào. Câu ví von, nhắc con vật đã mất thì để nguyên."""
     out = list(shots)
     for n, line in enumerate(lines, 1):
+        if n in says:
+            continue
         low, mine, before = line.lower(), [i for i, s in enumerate(out) if s["line"] == n], [s for s in out if s["line"] < n]
         shown = [out[i] for i in mine] or before[-1:]
         for kind, who in lacks(line, shown, cast) if shown and not re.search(GONE, low) else []:
@@ -460,13 +466,13 @@ def with_animals(lines, shots, cast):
     return out
 
 
-def review(plan, lines, shots, cfg):
+def review(plan, lines, shots, cfg, says={}):
     """AI soát lại: hình nào trái với câu đang đọc thì thay."""
-    system = shot_prompt(plan) + """
+    system = shot_prompt(plan) + (thoai.FILM if says else "") + """
 
 VIỆC LẦN NÀY: <hinh> là các hình đã chọn. Tìm hình TRÁI với câu nó đi cùng: sai người, sai dáng (look) so với lúc đang kể, sai nơi, sai lúc, việc trong hình ngược với việc đang kể, có người khi câu nói không có ai, vẽ cảnh không hợp trẻ em, có con vật khi câu nói nó đã bán, đã mất. <con_vat>, nếu có, là các câu nhắc tới con vật mà hình không có nó: nó đang có mặt trong việc đang kể thì thay bằng hình có nó, chỉ là ví von, nhớ lại, đã mất thì để nguyên. Hình chỉ chưa hay thì bỏ qua.
 wrong: n là số thứ tự của hình, why nói ngắn vì sao, shot là hình thay thế với cùng line. Không có thì để mảng rỗng."""
-    user = tag("loi_ke", "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))) + "\n" + tag("hinh", json.dumps([{"n": n, **_brief(s)} for n, s in enumerate(shots, 1)], ensure_ascii=False))
+    user = tag("loi_ke", thoai.numbered(lines, says)) + "\n" + tag("hinh", json.dumps([{"n": n, **_brief(s)} for n, s in enumerate(shots, 1)], ensure_ascii=False))
     missing = [f"{i}. " + ", ".join(who or ANIMALS[kind] for kind, who in m) for i, x in enumerate(lines, 1) for m in [lacks(x, [s for s in shots if s["line"] == i] or [s for s in shots if s["line"] < i][-1:], plan["cast"])] if m]
     user += "\n" + tag("con_vat", "\n".join(missing)) if missing else ""
     out = list(shots)
@@ -474,10 +480,10 @@ wrong: n là số thứ tự của hình, why nói ngắn vì sao, shot là hìn
         n, new = x.get("n"), clean_shot(x.get("shot"), plan["cast"], len(lines), plan["place"])
         if new and isinstance(n, int) and 1 <= n <= len(out):
             out[n - 1] = {**new, "line": out[n - 1]["line"]}
-    return with_animals(lines, out, plan["cast"])
+    return with_animals(lines, out, plan["cast"], says)
 
 
-def split(lines, shots, tunes):
+def split(lines, shots, tunes, says={}):
     """Gom 3-5 câu thành một cảnh, ngắt ở chỗ đổi nhạc hoặc đổi nơi. Cảnh nào cũng bắt đầu bằng một hình mới."""
     first, groups = {}, [1]
     for s in shots:
@@ -489,7 +495,7 @@ def split(lines, shots, tunes):
     tune, out = "yen", []
     for a, b in zip(groups, [*groups[1:], len(lines) + 1]):
         tune = tunes.get(max((n for n in tunes if n <= a), default=0), tune)
-        out.append({"lines": lines[a - 1:b - 1], "tune": tune, "heading": "", "sub": "", "items": [], "shots": [{**s, "line": s["line"] - a + 1} for s in shots if a <= s["line"] < b]})
+        out.append({"lines": lines[a - 1:b - 1], "tune": tune, "heading": "", "sub": "", "items": [], "shots": [{**s, "line": s["line"] - a + 1} for s in shots if a <= s["line"] < b], **({"says": own} if (own := [{"line": n - a + 1, "who": says[n]} for n in range(a, b) if n in says]) else {})})
     return out
 
 

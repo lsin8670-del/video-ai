@@ -13,8 +13,8 @@ Video người que đi qua bốn bước: **Nội dung**, **Nhân vật**, **K�
 Video tóm tắt tác phẩm cũng đi qua bốn bước đó, chỉ cần tên tác phẩm:
 
 1. **Nội dung**: AI lập dàn ý rồi dừng. Bạn sửa, thêm, bớt, đổi thứ tự chương. Trang ghi tác phẩm có thể còn được bảo hộ hay không, tính theo năm mất của tác giả.
-2. **Nhân vật**: mỗi người có thể có vài dáng theo thời gian. Bấm **Viết kịch bản** thì AI mới viết.
-3. **Kịch bản**: sửa từng câu, đổi từng hình, viết lại từng chương. Đánh dấu dần các mục trong **Cần kiểm tra**.
+2. **Nhân vật**: mỗi người có thể có vài dáng theo thời gian và một giọng riêng, tool gợi ý theo giới và tuổi. Bỏ chọn **Nhân vật có lời thoại** thì chỉ có người kể chuyện. Bấm **Viết kịch bản** thì AI mới viết.
+3. **Kịch bản**: sửa từng câu, đổi người nói, đổi từng hình, viết lại từng chương. Đổi người nói thì hình của câu đó đổi theo để thấy mặt người nói. Đánh dấu dần các mục trong **Cần kiểm tra**.
 4. **Video và đăng**: mỗi phút phim mất khoảng 8 phút để làm. Bấm **Dừng** hoặc tool bị tắt thì lần sau làm tiếp, giữ lại các đoạn đã vẽ. Mô tả khi đăng có thêm tên tác phẩm, tác giả và mốc giờ các chương.
 
 Kiểu này chỉ có tiếng Việt, chưa dùng được trong lịch làm video.
@@ -133,6 +133,10 @@ Chỉ có ở kiểu người que. Truyện mới có sẵn, tắt được từ
 
 AI chọn câu nào đọc thì thầm, run sợ, dồn dập, buồn hoặc chậm rãi, và chỗ ngưng trước cao trào. Phần lớn câu đọc bình thường. Đổi được dưới từng câu, bấm hình cái loa để nghe riêng câu đó. Bỏ chọn **Đọc có cảm xúc ở những câu đã chọn** thì cả video đọc bình thường.
 
+## Môi theo lời nói
+
+Nhân vật đang nói thì môi khớp từng tiếng: khép ở m, b, p, chạm răng ở ph, v, chúm ở o, ô, u. Người nghe ngậm miệng. Có ở cả ba kiểu, tiếng Việt và tiếng Anh. Video mới có sẵn. Video cũ giữ nguyên cho tới khi bạn chọn **Môi khớp từng tiếng** trong tab "Kịch bản" rồi làm lại video.
+
 ## TikTok
 
 Mục "TikTok" tách riêng với YouTube: có tài khoản, hàng chờ và mô tả riêng, lưu trong `data/tiktok.json` và `data/tiktok/`. Bấm "Xuất cho TikTok" ở một đoạn cắt hoặc ở video chọn đăng TikTok, AI viết mô tả rồi đưa vào hàng chờ. TikTok không cho công cụ cá nhân tự đăng công khai, nên nút "Mở TikTok để đăng" chép mô tả, tải video và mở trang đăng của TikTok.
@@ -163,9 +167,10 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `tuan.py`: báo cáo tuần.
 - `voice.py`: tạo giọng đọc, giữ lại từng câu đã đọc.
 - `giong.py`: cách đọc từng câu, chỉnh tiếng và AI chọn.
+- `moi.py`, `am/`: chữ thành âm, canh giờ từng âm theo tiếng đã đọc, ra khẩu hình từng khung. `am/hoc.py` học lại mô hình âm từ các câu do chính hai bộ giọng đọc.
 - `nguoi.py`, `anh.py`: các phần của hình nhân vật, và đọc ảnh thành các phần đó.
 - `stage/`: vẽ hình, dùng chung cho trang sửa và video. `stage.js` là kiểu sơ đồ, `story.js` là kiểu người que, `nguoi.js` là hình nhân vật riêng.
-- `tacpham.py`, `vanhoc.py`, `stage/vanhoc*.js`: kiểu tóm tắt tác phẩm, xem mục dưới.
+- `tacpham.py`, `vanhoc.py`, `thoai.py`, `stage/vanhoc*.js`: kiểu tóm tắt tác phẩm, xem mục dưới.
 - `sound.py`: tổng hợp tiếng động cho kiểu người que.
 - `nhac.py`: tổng hợp nhạc nền, tiếng giật mình, trộn với giọng đọc.
 - `art.py`: tìm hình minh hoạ theo emoji, thêm vài hình tự vẽ.
@@ -182,6 +187,7 @@ Mở "Cài đặt", bấm **Cài đặt báo tin** và làm theo các bước: t
 - `check`: những điều AI không chắc, cần kiểm tra trước khi đăng. `rights`: tác phẩm có thể còn được bảo hộ hay không, tính theo năm mất của tác giả.
 - `cast[].looks`: các dáng của nhân vật, dáng sau chỉ ghi chỗ khác dáng liền trước. Dáng có `beast` là con vật, chỉ gồm loài, màu lông `coat` và lớn hay non `grown`.
 - `scenes[].shots`: hình bắt đầu ở câu `line`, gồm cỡ hình `view`, nơi chốn `back`, `light`, `weather`, `move`, đồ vật `items`, người `people`, đám đông `crowd` và con vật `animals` (chỉ có khi hình có con vật). Vị trí `x` từ 0 đến 100, độ sâu `z` là `xa`, `giua` hoặc `gan`.
+- `scenes[].says`: `{line, who}` cho từng câu do nhân vật nói, chỉ có khi cảnh có lời thoại. `cast[].voice` là giọng của người đó. `thoai.py` lo phần này.
 
 Thêm một đồ vật, trang phục, con vật hay nơi chốn: vẽ trong `stage/vanhoc-vat.js`, `stage/vanhoc-nguoi.js`, `stage/vanhoc-thu.js` hoặc `stage/vanhoc.js`, rồi ghi tên và mô tả vào danh sách cùng loại trong `vanhoc.py` để AI biết, trang cho chọn theo đúng danh sách đó. Test báo khi hai bên lệch nhau.
 

@@ -315,8 +315,19 @@ def give_voices(cast, narrator):
             used.add(c["voice"])
 
 
+def who(scene, line):
+    """Tên nhân vật nói câu thứ line tính từ 1, rỗng là người dẫn truyện."""
+    return next((b["who"] for b in scene.get("beats", []) if b["talk"] and b["line"] == line), "") or next((x["who"] for x in scene.get("says", []) if x["line"] == line), "")
+
+
 def speaker(project, scene, line):
     """(giọng, dáng người) đọc câu thứ line tính từ 1. Không ai nói thì là người dẫn truyện."""
+    told = next((x["who"] for x in scene.get("says", []) if x["line"] == line), "")
+    c = told and next((c for c in project["cast"] if c["name"] == told), None)
+    if c and c.get("voice") and voice.language(c["voice"]) == project["lang"]:
+        at = [p["look"] for s in scene["shots"] if s["line"] <= line for p in s["people"] if p["who"] == told]
+        now = {k: v for one in c["looks"][:(at[-1] if at else 0) + 1] for k, v in one.items()}
+        return c["voice"], {("nam", "gia"): "ong", ("nu", "gia"): "ba", ("nam", "tre_em"): "be_trai", ("nu", "tre_em"): "be_gai"}.get((now["sex"], now["age"]), "")
     for b in scene.get("beats", []):
         who = next((c for c in project["cast"] if c["name"] == b["who"]), None)
         if b["talk"] and b["line"] == line and who and who["voice"] and voice.language(who["voice"]) == project["lang"]:

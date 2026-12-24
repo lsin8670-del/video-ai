@@ -20,6 +20,32 @@
   const WITH_HOST = ["tieu_de", "so_lon", "danh_sach", "phan_tram", "cot"];
 
   const clamp = x => Math.min(Math.max(x, 0), 1);
+  /* Khẩu hình trong timing.lips: mỗi khung hình là 0 (ngậm miệng) hoặc [mở, bề ngang, răng trên chạm môi dưới, đầu lưỡi], xem moi.py. */
+  const Lips = window.Lips = {
+    at: (timing, t) => timing.lips[Math.floor(t * FPS + 1e-6)] || 0,
+    /* Nét của miệng quanh gốc toạ độ, dùng chung cho mọi kiểu vẽ. w: nửa bề ngang lúc thường, h: há hết cỡ, corner: khoé miệng thấp xuống bao nhiêu. */
+    shape([open, wide, teeth, tongue], w, h, corner = 0) {
+      const round = clamp(-wide), half = w * (1 + (wide < 0 ? .52 : .2) * wide), y = corner * (1 - open) * (1 - round) + h * open * (.2 + .1 * round), up = -h * .2 * open, low = h * (.8 * open + .03 + .12 * teeth), n = x => x.toFixed(2);
+      const pull = half * (.62 + .44 * round), over = v => (v - y * .25) / .75, top = `M${n(-half)} ${n(y)}C${n(-pull)} ${n(over(up))} ${n(pull)} ${n(over(up))} ${n(half)} ${n(y)}`;
+      if (!open) return { shut: `M${n(-half)} ${n(y)}Q0 ${n(-y * .8)} ${n(half)} ${n(y)}` };
+      const bite = teeth > .4, edge = bite ? low : up + Math.min(h * .2, (low - up) * .42), side = half * .8, lift = y + (up - y) * .36;
+      return {
+        round, hole: `${top}C${n(pull)} ${n(over(low))} ${n(-pull)} ${n(over(low))} ${n(-half)} ${n(y)}Z`,
+        teeth: round < .6 && low - up > h * .1 && `M${n(-side)} ${n(lift)}Q0 ${n(up * 2 - lift)} ${n(side)} ${n(lift)}Q${n(side * .7)} ${n(edge)} 0 ${n(edge)}Q${n(-side * .7)} ${n(edge)} ${n(-side)} ${n(lift)}Z`,
+        tongue: !bite && round < .75 && (open > .3 || tongue > .4) && { y: low - (low - up) * (tongue > .4 ? .3 : .17), rx: half * .52, ry: (low - up) * (tongue > .4 ? .26 : .17) },
+      };
+    },
+    /* Vẽ miệng lên canvas, gốc toạ độ đã ở giữa miệng. look: { ink, line, lip (màu môi), rim (môi dày), shut (nét lúc khép), hole, teeth, tongue } */
+    paint(c, form, look) {
+      c.lineCap = c.lineJoin = "round"; const path = d => new Path2D(d);
+      if (form.shut) { if (look.lip) { c.strokeStyle = look.lip; c.lineWidth = look.shut + look.rim; c.stroke(path(form.shut)); } c.strokeStyle = look.ink; c.lineWidth = look.shut; c.stroke(path(form.shut)); return; }
+      const hole = path(form.hole); if (look.lip) { c.strokeStyle = look.lip; c.lineWidth = look.line + look.rim * (2 + form.round * 1.4); c.stroke(hole); }
+      c.fillStyle = look.hole; c.fill(hole); c.save(); c.clip(hole);
+      if (form.tongue) { c.fillStyle = look.tongue; c.beginPath(); c.ellipse(0, form.tongue.y, form.tongue.rx, form.tongue.ry, 0, 0, Math.PI * 2); c.fill(); }
+      if (form.teeth) { c.fillStyle = look.teeth; c.fill(path(form.teeth)); }
+      c.restore(); c.strokeStyle = look.ink; c.lineWidth = look.line; c.stroke(hole);
+    },
+  };
   const ease = (t, start, dur) => 1 - Math.pow(1 - clamp((t - start) / dur), 3);
   const back = (t, start, dur) => { const x = clamp((t - start) / dur); return x === 0 ? 0 : 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2); };
   const mix = (a, b, p) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - p) + parseInt(b.slice(i, i + 2), 16) * p).toString(16).padStart(2, "0")).join("");
@@ -399,8 +425,8 @@
       const g = el("g", { transform: `translate(${x} ${y}) scale(${scale})` }, this.g);
       const draw = window.drawHost(el, g, this.project.host, this.th.shirt);
       window.drawDesk(el, g, left, right, depth);
-      const mouth = this.timing.mouth || [];
-      this.fx.push((t, T) => draw(t, T, mood(this.s), this.was, mouth[Math.floor(t * 15 + 1e-6)] || 0));
+      const mouth = this.timing.mouth || [], lip = t => this.timing.lips && Lips.at(this.timing, t);
+      this.fx.push((t, T) => draw(t, T, mood(this.s), this.was, mouth[Math.floor(t * 15 + 1e-6)] || 0, lip(t)));
     }
 
     /* Bong bóng suy nghĩ hình đám mây, tail là các chấm nối về phía đầu nhân vật. */

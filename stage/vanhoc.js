@@ -128,13 +128,16 @@
     return { shot: { ...shot, view: sight }, view, feet, acts };
   }
   /* Vẽ con vật, hoặc người đang ở sát con vật, theo từng khung. */
-  function creature(k, a, t, len) {
+  /* Môi của một người trong hình có lời thoại: ai có nói thì vẽ người không miệng rồi thêm khẩu hình từng khung, người khác ngậm miệng nghe. Hình không có lời thoại thì như cũ. */
+  const lipsOf = (say, p) => !say || !p.who ? {} : { lips: say.speakers.has(p.who) ? "trong" : 0 };
+  const speak = (e, say, p, x, y) => { if (!e.mouth) return; c.save(); c.translate(x, y); on(c, () => V.speak(e.mouth, say.who === p.who ? say.lip : 0)); c.restore(); };
+  function creature(k, a, t, len, say) {
     const b = a.duo ? a.meet.b : a.pet, go = ["di", "chay", "bay", "boi"].includes(b.pose) || a.meet?.pose === "di", run = b.pose === "chay", n = b.pose === "bay" ? 12 : go ? 24 : 16, at = Math.floor(t * (run || b.pose === "bay" ? 24 : go ? 14 : 8) + (a.meet ? 0 : a.i * 5)) % n, blink = (t + a.i * 1.7 + .9) % 3.9 < .14 ? 1 : 0, id = at * 2 + blink, { W, H, M } = k.G;
     const z = V.sizeOf(b), s = V.SPAN[b.kind], m = a.meet, far = m ? Math.max(Math.abs(m.x) + Math.max(s[0], s[1]) * z, Math.abs(m.px || 0) + 330) + 40 : Math.max(s[0], s[1]) * z + 40, high = m ? Math.max(860 - (m.py || 0), s[2] + 40) : s[2] * z + (b.pose === "bay" ? 330 : 40), x0 = Math.max(a.x - far * a.s, -M), x1 = Math.min(a.x + far * a.s, W + M), y0 = Math.max(a.y - high * a.s, -M), y1 = Math.min(a.y + 60 * a.s, H + M);
-    if (!a.frames.has(id) && x1 > x0 && y1 > y0) { const e = V.paper(x1 - x0, y1 - y0), g = e.getContext("2d"), was = V.lamps; V.lamps = []; g.translate(a.x - x0, a.y - y0); g.scale(a.s * a.flip, a.s); V.fine = a.s > 3 ? .62 : a.s > 1 ? .82 : 1; on(g, () => m ? V.pair({ who: { ...a.p, flip: a.flip }, beast: a.duo, rel: a.duo.with, p: at / n, blink }) : V.beast({ ...b, p: at / n, blink })); V.lamps = was; a.frames.set(id, e); }
+    if (!a.frames.has(id) && x1 > x0 && y1 > y0) { const e = V.paper(x1 - x0, y1 - y0), g = e.getContext("2d"), was = V.lamps; V.lamps = []; g.translate(a.x - x0, a.y - y0); g.scale(a.s * a.flip, a.s); V.fine = a.s > 3 ? .62 : a.s > 1 ? .82 : 1; V.mouth = null; on(g, () => m ? V.pair({ who: { ...a.p, ...lipsOf(say, a.p), flip: a.flip }, beast: a.duo, rel: a.duo.with, p: at / n, blink }) : V.beast({ ...b, p: at / n, blink })); e.mouth = V.mouth; V.lamps = was; a.frames.set(id, e); }
     const e = a.frames.get(id); if (!e) return; const step = V.stride(b), still = a.duo && m.pose !== "di" && !go, path = go && !still && !k.shot.clear ? (t / len - .5) * Math.min((m ? 150 : step) * Math.min(a.s, .9) * (k.shot.view === "rong" ? 1 : .3) * len, W * (W > H ? .5 : .24)) * a.flip : 0, breath = 1 + (b.pose === "ngu" ? .012 : .0035) * Math.sin(t * 1.9 + a.i * 2), wave = b.pose === "bay" ? Math.sin(t * 1.6 + a.i) * 14 * a.s : b.pose === "boi" ? Math.sin(t * 1.3 + a.i) * 3 * a.s : 0;
     if (b.pose !== "boi" && !a.up && k.shot.view !== "can") { if (!m || m.rel !== "be") shade(a.x + ((m?.x || 0) + (s[1] - s[0]) * .2 * (m?.flip || 1)) * a.flip * a.s + path, a.y, (s[0] + s[1]) * .42 * z * a.s, .36); if (m && m.rel !== "cuoi") shade(a.x + path, a.y, 120 * a.s, .36); }
-    c.save(); c.translate(path, a.y + wave); c.scale(1, breath); c.drawImage(e, x0, y0 - a.y); c.restore(); a.go = path;
+    c.save(); c.translate(path, a.y + wave); c.scale(1, breath); c.drawImage(e, x0, y0 - a.y); speak(e, say, a.p, x0, y0 - a.y); c.restore(); a.go = path;
   }
 
   function build(project, shot, fmt, key) {
@@ -181,12 +184,13 @@
 
   /* ---------- từng khung hình ---------- */
   const MOVES = { vao: [1.01, 1.085, 0, 0], ra: [1.085, 1.01, 0, 0], trai: [1.05, 1.06, 46, 0], phai: [1.05, 1.06, -46, 0], len: [1.055, 1.045, 0, 34], dung: [1.02, 1.045, 0, 0] };
-  function figure(k, a, t, len) {
-    const n = V.frames(a.p.pose), walk = ["di", "chay"].includes(a.p.pose), at = walk ? Math.floor(t * 14) % n : n > 1 ? Math.floor(t * 8 + a.i * 5) % n : 0, blink = n === 1 && a.p.pose !== "quay_lung" && (t + a.i * 1.7 + .9) % 3.9 < .14 ? 1 : 0, id = at * 2 + blink;
+  function figure(k, a, t, len, say) {
+    const n = V.frames(a.p.pose), walk = ["di", "chay"].includes(a.p.pose), at = walk ? Math.floor(t * 14) % n : n > 1 ? Math.floor(t * 8 + a.i * 5) % n : 0, blink = n === 1 && a.p.pose !== "quay_lung" && (t + a.i * 1.7 + .9) % 3.9 < .14 ? 1 : 0, beat = (t + a.i * 1.1) % 2.7;
+    const nod = !say || n > 1 ? 0 : say.who === a.p.who ? Math.round(1 + Math.sin(t * 2.6 + a.i)) : beat < .12 || beat > .3 && beat < .45 ? 1 : beat <= .3 ? 2 : 0, id = at * 2 + blink + nod * 100;   // người nói đưa đầu theo lời, người nghe thỉnh thoảng gật nhẹ
     const { W, H, M } = k.G, r = a.p.pose === "nam" ? 420 : 340, up = a.p.pose === "gio_tay" || a.p.hold ? 860 : 790, x0 = Math.max(a.x - r * a.s, -M), x1 = Math.min(a.x + r * a.s, W + M), y0 = Math.max(a.y - up * a.s, -M), y1 = Math.min(a.y + 60 * a.s, H + M);
-    if (!a.frames.has(id) && x1 > x0 && y1 > y0) { const e = V.paper(x1 - x0, y1 - y0), g = e.getContext("2d"), was = V.lamps; V.lamps = []; g.translate(a.x - x0, a.y - y0); g.scale(a.s * a.flip, a.s); V.fine = a.s > 3 ? .62 : a.s > 1 ? .82 : 1; on(g, () => V.person({ ...a.p, p: at / n, blink, flip: a.flip, id: a.p.id })); a.lamps = V.lamps.map(l => ({ ...l, x: l.x + x0, y: l.y + y0 })); V.lamps = was; a.frames.set(id, e); }
+    if (!a.frames.has(id) && x1 > x0 && y1 > y0) { const e = V.paper(x1 - x0, y1 - y0), g = e.getContext("2d"), was = V.lamps; V.lamps = []; g.translate(a.x - x0, a.y - y0); g.scale(a.s * a.flip, a.s); V.fine = a.s > 3 ? .62 : a.s > 1 ? .82 : 1; V.mouth = null; on(g, () => V.person({ ...a.p, ...lipsOf(say, a.p), p: at / n, blink, nod, flip: a.flip, id: a.p.id })); e.mouth = V.mouth; a.lamps = V.lamps.map(l => ({ ...l, x: l.x + x0, y: l.y + y0 })); V.lamps = was; a.frames.set(id, e); }
     const e = a.frames.get(id); if (!e) return; const go = walk && !k.shot.clear ? (t - len / 2) * (a.p.pose === "chay" ? 300 : 165) * Math.min(a.s, .7) * a.flip * (k.shot.view === "rong" || k.shot.view === "dam_dong" ? 1 : .25) : 0, breath = 1 + .0035 * Math.sin(t * 1.9 + a.i * 2);
-    if (a.p.pose !== "nam" || a.s < 1) shade(a.x + go, a.y, 120 * a.s, .36); c.save(); c.translate(go, a.y); c.scale(1, breath); c.drawImage(e, x0, y0 - a.y); c.restore(); a.go = go;
+    if (a.p.pose !== "nam" || a.s < 1) shade(a.x + go, a.y, 120 * a.s, .36); c.save(); c.translate(go, a.y); c.scale(1, breath); c.drawImage(e, x0, y0 - a.y); speak(e, say, a.p, x0, y0 - a.y); c.restore(); a.go = go;
   }
   function flame(x, y, s, t, i) {                                     // ngọn lửa phẳng ba màu, lay theo thời gian
     for (const [k, w, h] of [["#C9512A", 1, 1], ["#EC9A3A", .7, .74], ["#FADF92", .4, .46]]) { const f = n => Math.sin(t * (5.3 + n) + n * 2.1 + i) * w * s * .08, u = s * w * .42, v = s * h; c.beginPath(); c.moveTo(x - u, y); c.bezierCurveTo(x - u * 1.5, y - v * .4, x - u * .5 + f(1), y - v * .5, x - u * .45 + f(2), y - v * .82); c.quadraticCurveTo(x - u * .1, y - v * .62, x + f(3), y - v * 1.12); c.quadraticCurveTo(x + u * .3, y - v * .6, x + u * .55 + f(4), y - v * .76); c.bezierCurveTo(x + u * .6, y - v * .5, x + u * 1.5, y - v * .36, x + u, y); c.quadraticCurveTo(x, y + s * .07, x - u, y); c.fillStyle = k; c.fill(); }
@@ -202,14 +206,14 @@
     const out = V.paper(W, H), g = out.getContext("2d"), e = g.createRadialGradient(W / 2, H * .48, Math.min(W, H) * .42, W / 2, H * .5, Math.max(W, H) * .66), grain = V.paper(1024); e.addColorStop(0, "rgba(22,12,10,0)"); e.addColorStop(1, `rgba(22,12,10,${still ? .62 : .5})`); g.fillStyle = e; g.fillRect(0, 0, W, H);
     on(grain.getContext("2d"), () => { V.c.fillStyle = V.weave("giay", 1); V.c.fillRect(0, 0, 1024, 1024); }); g.globalAlpha = .42; g.fillStyle = g.createPattern(grain, "repeat"); g.fillRect(0, 0, W, H); frames.set(id, out); return out;
   }
-  function paint(k, t, len) {
+  function paint(k, t, len, say) {
     const { W, H, M, light, weather } = k.G, L = LIGHTS[light], [z0, z1, px, py] = own(MOVES, k.shot.move) || MOVES.dung, u = clamp(t / len), q = u * .7 + u * u * (3 - 2 * u) * .3, z = mix(z0, z1, q), [fx, fy] = k.focus, sparks = [];
     const place = d => { const y = 1 + (z - 1) * (.35 + .65 * d), a = (q - .5) * d; return [y, fx * (1 - y) + px * a, fy * (1 - y) + py * a]; };
     const lay = (l, dy = 0) => { const [y, x0, y0] = place(l.depth); c.drawImage(l.e, x0 + (l.x - M) * y, y0 + (l.y - M) * y + dy, l.e.width * y, l.e.height * y); for (const p of l.at) sparks.push({ ...p, x: x0 + p.x * y, y: y0 + p.y * y, s: p.s * y }); };
     const live = list => { for (const [i, p] of list.entries()) { const n = i + p.x; if (p.kind === "lua") flame(p.x, p.y, p.s, t, n); if (p.kind === "nen") taper(p.x, p.y, p.s, t, n); if (p.kind === "khoi") for (let j = 0; j < 7; j++) { const v = (t * .13 + j / 7) % 1; puff(p.x + Math.sin(v * 5 + n) * p.s * .4 + v * v * p.s * 2.4, p.y - v * p.s * 5.4, p.s * (.4 + v * 1.7), light === "dem" ? "#8089A0" : "#D8D2C4", .3 * Math.sin(v * Math.PI)); } if (p.kind === "khoi_huong") for (let j = 0; j < 2; j++) { c.globalAlpha = .4; c.strokeStyle = "#E5DDCB"; c.lineWidth = 3; c.beginPath(); for (let v = 0; v <= 1; v += .05) c.lineTo(p.x + Math.sin(v * 7 - t * 1.3 + j * 2) * p.s * (.2 + v), p.y - v * p.s * 8); c.stroke(); c.globalAlpha = 1; } } };
     k.layers.forEach(l => { const from = sparks.length; lay(l, l.bob ? Math.sin(t * 1.5 + l.bob * 2.4) * 2 : 0); live(sparks.slice(from)); });
     if (k.G.water) { const [a, b] = k.G.water; for (let i = 0; i < 26; i++) { const v = hash(i * 3) ** 1.4, w = mix(30, 170, v), s = Math.sin(t * .9 + i * 1.7); c.fillStyle = `rgba(245,236,210,${.1 + .12 * s})`; c.beginPath(); c.ellipse(hash(i * 7) * W + s * 14, mix(a + 8, b - 20, v), w * (.7 + .3 * s), mix(1, 4, v), 0, 0, TAU); c.fill(); } }
-    const [y1, x1, y2] = place(1); c.save(); c.translate(x1, y2); c.scale(y1, y1); k.acts.forEach(a => (a.duo || a.pet ? creature : figure)(k, a, t, len)); c.restore(); const held = k.acts.flatMap(a => (a.lamps || []).map(p => ({ ...p, x: x1 + (p.x + (a.go || 0)) * y1, y: y2 + p.y * y1, s: p.s * y1 }))); live(held); sparks.push(...held);
+    const [y1, x1, y2] = place(1); c.save(); c.translate(x1, y2); c.scale(y1, y1); k.acts.forEach(a => (a.duo || a.pet ? creature : figure)(k, a, t, len, say)); c.restore(); const held = k.acts.flatMap(a => (a.lamps || []).map(p => ({ ...p, x: x1 + (p.x + (a.go || 0)) * y1, y: y2 + p.y * y1, s: p.s * y1 }))); live(held); sparks.push(...held);
     if (k.fore) { const from = sparks.length; lay(k.fore); live(sparks.slice(from)); }
     const wet = k.open && weather; if (wet === "suong") for (let i = 0; i < 9; i++) { const v = i / 8, x = ((hash(i * 9) * 1.7 + t * .01 * (1 + v)) % 1.7 - .35) * W; c.save(); c.translate(x, k.G.hor + (H - k.G.hor) * (v * .8 - .12)); c.scale(1, .2); glow(c, 0, 0, W * .42, light === "dem" ? "#93A0BC" : "#E9E4D6", .5); c.restore(); }
     // ánh sáng: một tờ nhỏ, tối đều rồi thêm từng quầng đèn, nhân lên cả khung
@@ -252,14 +256,19 @@
     const out = list.map((shot, i) => { const same = list.filter(x => x.line === shot.line), from = start(shot.line), next = list.find(x => x.line > shot.line), to = next ? start(next.line) : len; return { shot, i, from: from + (to - from) * same.indexOf(shot) / same.length }; });
     if (out.length) out[0].from = 0; out.forEach((x, i) => x.to = out[i + 1]?.from ?? len); return out;
   }
+  /* Ai nói trong một hình và khẩu hình lúc T. Không có thì hình vẽ như chưa từng có lời thoại. */
+  function talk(scene, tm, at, x) {
+    const lines = (scene.says || []).map(q => ({ who: q.who, from: tm.starts[q.line - 1], to: tm.ends[q.line - 1] })).filter(q => q.from < x.to + TURN && q.to > x.from); if (!tm.lips || !lines.length) return () => undefined;
+    const speakers = new Set(lines.map(q => q.who)); return T => { const t = T - at, now = lines.find(q => t >= q.from - .05 && t <= q.to + .05); return { speakers, who: now?.who, lip: now ? Lips.at(tm, t) : 0 }; };
+  }
   function reel(project, timings, fmt, first = 0) {
-    let at = 0; const parts = []; timings.forEach((tm, i) => { const len = tm.frames ? tm.frames / 30 : 4, s = project.scenes[first + i]; for (const x of cuts(s, tm, len)) parts.push({ ...x, scene: s, n: first + i, from: at + x.from, to: at + x.to }); at += len; });
+    let at = 0; const parts = []; timings.forEach((tm, i) => { const len = tm.frames ? tm.frames / 30 : 4, s = project.scenes[first + i]; for (const x of cuts(s, tm, len)) parts.push({ ...x, scene: s, n: first + i, from: at + x.from, to: at + x.to, talk: talk(s, tm, at, x) }); at += len; });
     const ready = new Map(), get = p => { if (!ready.has(p)) { if (ready.size > 2) ready.delete(ready.keys().next().value); ready.set(p, build(project, p.shot, fmt, `${p.n}-${p.i}`)); } return ready.get(p); };
     let starts = 0; const scenes = timings.map((tm, i) => { const from = starts; starts += tm.frames ? tm.frames / 30 : 4; return { tm, s: project.scenes[first + i], from }; });
     return { duration: at, faces: () => parts.length ? get(parts[0]).faces : [], draw(g, T) {
       S = SIZES[fmt]; const { W, H } = S; c = g; if (!parts.length) { c.fillStyle = "#2A1B18"; c.fillRect(0, 0, W, H); return; }
-      let i = parts.length - 1; while (i && T < parts[i].from) i--; const p = parts[i], show = q => { const k = get(q); c = g; S = SIZES[fmt]; paint(k, T - q.from, q.to - q.from + TURN); }, k = T - p.from, old = parts[i - 1], close = old && p.scene.heading && p.scene !== old.scene;
-      if (old && k < TURN && !close) { show(old); buffer ||= V.paper(W, H); if (buffer.width !== W) { buffer.width = W; buffer.height = H; } const b = buffer.getContext("2d"); const kk = get(p); c = b; S = SIZES[fmt]; paint(kk, k, p.to - p.from + TURN); c = g; c.globalAlpha = ease(k, 0, TURN); c.save(); c.drawImage(buffer, 0, 0); c.restore(); c.globalAlpha = 1; } else show(p);
+      let i = parts.length - 1; while (i && T < parts[i].from) i--; const p = parts[i], show = q => { const k = get(q); c = g; S = SIZES[fmt]; paint(k, T - q.from, q.to - q.from + TURN, q.talk(T)); }, k = T - p.from, old = parts[i - 1], close = old && p.scene.heading && p.scene !== old.scene;
+      if (old && k < TURN && !close) { show(old); buffer ||= V.paper(W, H); if (buffer.width !== W) { buffer.width = W; buffer.height = H; } const b = buffer.getContext("2d"); const kk = get(p); c = b; S = SIZES[fmt]; paint(kk, k, p.to - p.from + TURN, p.talk(T)); c = g; c.globalAlpha = ease(k, 0, TURN); c.save(); c.drawImage(buffer, 0, 0); c.restore(); c.globalAlpha = 1; } else show(p);
       const next = parts[i + 1], dark = Math.max(close ? 1 - ease(k, 0, .5) : i ? 0 : 1 - ease(T, 0, .5), next && next.scene.heading && next.scene !== p.scene ? ease(T, p.to - .5, .5) : !next ? ease(T, p.to - .7, .7) : 0); if (dark && !timings[0].still) { c.fillStyle = `rgba(18,10,8,${dark})`; c.fillRect(0, 0, W, H); }
       const now = scenes.findLast(x => T >= x.from) || scenes[0]; heading(now.s, T - now.from, now.tm.still); caption(now.s.lines, now.tm, T - now.from);
     } };

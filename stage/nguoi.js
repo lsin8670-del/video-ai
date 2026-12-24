@@ -89,7 +89,7 @@
       if (f.beard === "lun_phun") { c.globalAlpha = .26; curve([[-57, 20], [-48, 40], [-28, 53], [6, 56], [38, 50], [54, 32], [57, 16], [44, 24], [30, 24], [13, 20], [-4, 24], [-22, 24], [-42, 26]], true, .8); paint(hair, 0); c.globalAlpha = 1; }
       if (f.beard === "quai_non") { curve(jaw, true, 1); paint(hair, 4.5); }
       if (f.beard === "ram") { curve([[-60, 4], [-56, 40], [-38, 68], [-10, 92], [8, 98], [26, 92], [48, 64], [58, 34], [60, 2], [52, 16], [34, 26], [13, 19], [-8, 26], [-30, 26], [-50, 16]], true, 1.2); paint(hair, 5); for (const x of [-14, 8, 28]) line([[x, 62], [x + 1, 80]], 3, fold(hair), .8); }
-      if (f.beard === "quai_non" || f.beard === "ram") { oval(13, 36, 17, 8 + (o.talk || 0) * 9, .5); paint(dye(skin, "#A9503F", .25), 0); }   // chừa chỗ quanh miệng để thấy đang nói
+      if (f.beard === "quai_non" || f.beard === "ram") { oval(13, 36, 17, 8 + (o.lip ? o.lip[0] * 1.5 : o.talk || 0) * 9, .5); paint(dye(skin, "#A9503F", .25), 0); }   // chừa chỗ quanh miệng để thấy đang nói
       if (f.beard === "de" || f.beard === "ria_de") { curve([[-2, 47], [13, 44], [28, 47], [25, 62], [13, 70], [2, 62]], true, .8); paint(hair, 4); }
     }
     function front() {

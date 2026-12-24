@@ -17,7 +17,7 @@ def told(project, said):
         for i, line in enumerate(s["lines"], 1):
             a, b, _ = said[n]
             n += 1
-            who = next((x["who"] for x in s.get("beats", []) if x["talk"] and x["line"] == i), "")
+            who = writer.who(s, i)
             out.append(f"{n} | {a:.1f} - {b:.1f} | {who + ': ' if who else ''}{line}")
         out.append("")
     return "\n".join(out)
